@@ -42,6 +42,10 @@ import com.limelight.vulkan.VulkanPerfFormatter;
 // EXTENSION DEVELOPMENT [EXT-IME-ACCESSORY-BAR] [MODIFIED] BEGIN
 import com.limelight.extensions.keyboard.ImeKeyboardExtensionController;
 // EXTENSION DEVELOPMENT [EXT-IME-ACCESSORY-BAR] [MODIFIED] END
+// EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
+import com.limelight.extensions.blackout.BlackoutModeController;
+import com.limelight.binding.input.virtual_controller.keyboard.keyBoardVirtualControllerElement;
+// EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
 import com.limelight.stereo3d.Stereo3dOutputLayout;
 import com.limelight.nvstream.MicUplinkConnection;
 import com.limelight.nvstream.NvConnection;
@@ -259,6 +263,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     // EXTENSION DEVELOPMENT [EXT-IME-ACCESSORY-BAR] [MODIFIED] BEGIN
     private ImeKeyboardExtensionController imeKeyboardExtensionController;
     // EXTENSION DEVELOPMENT [EXT-IME-ACCESSORY-BAR] [MODIFIED] END
+
+    // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
+    private BlackoutModeController blackoutModeController;
+    private View backgroundTouchView;
+    // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
 
     public PreferenceConfiguration prefConfig;
     private SharedPreferences tombstonePrefs;
@@ -760,7 +769,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // to work on areas outside of the StreamView itself. We use a separate View
         // for this rather than just handling it at the Activity level, because that
         // allows proper touch splitting, which the OSC relies upon.
-        View backgroundTouchView = findViewById(R.id.backgroundTouchView);
+        // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
+        backgroundTouchView = findViewById(R.id.backgroundTouchView);
+        // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
         backgroundTouchView.setOnTouchListener(this);
 
         rootView=streamView.getParent();
@@ -2319,6 +2330,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             imeKeyboardExtensionController = null;
         }
         // EXTENSION DEVELOPMENT [EXT-IME-ACCESSORY-BAR] [MODIFIED] END
+
+        // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
+        if (blackoutModeController != null) {
+            blackoutModeController.destroy();
+            blackoutModeController = null;
+        }
+        // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
 
         if (virtualMouseOverlay != null) {
             virtualMouseOverlay.destroy();
@@ -4144,6 +4162,19 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     }
 
+    // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (blackoutModeController != null && blackoutModeController.shouldSwallowTouchEvent(ev)) {
+            return true;
+        }
+        if (isBlackoutModeActive()) {
+            performBlackoutHitFeedback(ev);
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+    // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
+
     private void updateMousePosition(View touchedView, MotionEvent event, int rotation) {
         // X and Y are already relative to the provided view object
         float eventX, eventY;
@@ -4219,6 +4250,14 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @SuppressLint("ClickableViewAccessibility")
     @Override
     public boolean onTouch(View view, MotionEvent event) {
+        // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
+        // In blackout mode, blind touches on the hidden video surface must not turn into
+        // touchpad / absolute-touch mouse input. Custom in-stream control layouts are
+        // separate views and keep working; their touches never reach this listener.
+        if (isBlackoutModeActive() && (view == streamView || view == backgroundTouchView)) {
+            return true;
+        }
+        // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
         if (event.getAction() == MotionEvent.ACTION_DOWN) {
             // Tell the OS not to buffer input events for us
             //
@@ -5680,6 +5719,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     public void onBackPressed() {
+        // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
+        if (isBlackoutModeActive()) {
+            exitBlackoutMode();
+            return;
+        }
+        // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
         if (streamLoadingController != null && streamLoadingController.isVisible()) {
             if (!usbPermissionPromptVisible) {
                 finish();
@@ -5688,6 +5733,103 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
         showGameMenu();
     }
+
+    // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
+    private BlackoutModeController getBlackoutModeController() {
+        if (blackoutModeController == null) {
+            blackoutModeController = new BlackoutModeController(this, this::exitBlackoutMode);
+        }
+        return blackoutModeController;
+    }
+
+    public boolean isBlackoutModeActive() {
+        return blackoutModeController != null && blackoutModeController.isActive();
+    }
+
+    public void toggleBlackoutMode() {
+        if (isBlackoutModeActive()) {
+            exitBlackoutMode();
+        }
+        else {
+            enterBlackoutMode();
+        }
+    }
+
+    public void enterBlackoutMode() {
+        if (isFinishing() || isBlackoutModeActive()) {
+            return;
+        }
+        cancelTouchesForBlackout();
+        getBlackoutModeController().enter();
+        if (!isBlackoutModeActive()) {
+            return;
+        }
+        setVirtualMouseInputSuppressed(true);
+        setVideoZoomInputSuppressed(true);
+        Toast.makeText(this, "黑屏模式已开启：三指轻点透视键位，三指长按或返回键退出", Toast.LENGTH_LONG).show();
+        logSessionInfo("INPUT", "黑屏模式开启");
+    }
+
+    public void exitBlackoutMode() {
+        if (blackoutModeController == null || !blackoutModeController.isActive()) {
+            return;
+        }
+        blackoutModeController.exit();
+        setVirtualMouseInputSuppressed(false);
+        setVideoZoomInputSuppressed(false);
+        Toast.makeText(this, "黑屏模式已退出", Toast.LENGTH_SHORT).show();
+        logSessionInfo("INPUT", "黑屏模式退出");
+    }
+
+    private void cancelTouchesForBlackout() {
+        for (TouchContext touchContext : touchContextMap) {
+            if (touchContext != null) {
+                touchContext.cancelTouch();
+            }
+        }
+        if (multiGestureTouchpadController != null) {
+            multiGestureTouchpadController.cancelUntilNextGesture();
+        }
+        if (virtualMouseOverlay != null) {
+            virtualMouseOverlay.cancelActiveInteractions();
+        }
+    }
+
+    private void performBlackoutHitFeedback(MotionEvent ev) {
+        if (!(rootView instanceof ViewGroup)) {
+            return;
+        }
+        int action = ev.getActionMasked();
+        if (action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_POINTER_DOWN) {
+            return;
+        }
+        if (!ev.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) {
+            return;
+        }
+        int index = ev.getActionIndex();
+        if (ev.getToolType(index) != MotionEvent.TOOL_TYPE_FINGER) {
+            return;
+        }
+        // Pointer screen coordinates without API 29's getRawX(int): raw + in-window offset.
+        float rawX = ev.getRawX() + (ev.getX(index) - ev.getX(0));
+        float rawY = ev.getRawY() + (ev.getY(index) - ev.getY(0));
+        ViewGroup root = (ViewGroup) rootView;
+        int[] location = new int[2];
+        for (int i = root.getChildCount() - 1; i >= 0; i--) {
+            View child = root.getChildAt(i);
+            if (!(child instanceof keyBoardVirtualControllerElement)
+                    || child.getVisibility() != View.VISIBLE) {
+                continue;
+            }
+            child.getLocationOnScreen(location);
+            if (rawX >= location[0] && rawX < location[0] + child.getWidth()
+                    && rawY >= location[1] && rawY < location[1] + child.getHeight()) {
+                blackoutModeController.performHitFeedback();
+                return;
+            }
+        }
+    }
+    // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
 
     //禁用鼠标
     private boolean disableMouseModel;
@@ -6264,6 +6406,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 || isHidingOverlays
                 || gameMenuShowing
                 || fullKeyboardShowing
+                // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
+                || isBlackoutModeActive()
+                // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
                 || !hasWindowFocus());
     }
 
@@ -6284,6 +6429,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 || isHidingOverlays
                 || gameMenuShowing
                 || fullKeyboardShowing
+                // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
+                || isBlackoutModeActive()
+                // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
                 || !hasWindowFocus());
         if (videoZoomGestureOverlay.isModeEnabled()
                 && videoZoomGestureOverlay.getVisibility() == View.VISIBLE) {
@@ -6529,6 +6677,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
     @Override
     public void showGameMenu() {
+        // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
+        if (isBlackoutModeActive()) {
+            return;
+        }
+        // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
         cancelStylusInput();
         if (dialogGameMenu != null && dialogGameMenu.getDialog() != null &&
                 dialogGameMenu.getDialog().isShowing()) {

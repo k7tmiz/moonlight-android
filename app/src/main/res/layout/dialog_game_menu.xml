@@ -341,6 +341,29 @@
 
         </LinearLayout>
 
+        <!-- EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="54dp"
+            android:layout_margin="5dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/ic_game_menu_btn_selector"
+                android:drawablePadding="4dp"
+                android:drawableTop="@drawable/ic_axi_blackout"
+                android:gravity="center"
+                android:padding="4dp"
+                android:id="@+id/btn_blackout_mode"
+                android:text="黑屏模式"
+                android:textSize="11dp" />
+
+        </LinearLayout>
+        <!-- EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END -->
+
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

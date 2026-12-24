@@ -121,6 +121,9 @@ public class GameMenuFragment extends BaseGameMenuDialog implements View.OnClick
         v.findViewById(R.id.bt_other_setting).setOnClickListener(this);
         v.findViewById(R.id.btn_soft_function).setOnClickListener(this);
         btn_virtual_mouse.setOnClickListener(this);
+        // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
+        v.findViewById(R.id.btn_blackout_mode).setOnClickListener(this);
+        // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
 
         v.findViewById(R.id.btn_performance).setOnLongClickListener(new View.OnLongClickListener() {
             @Override
@@ -153,6 +156,15 @@ public class GameMenuFragment extends BaseGameMenuDialog implements View.OnClick
 
     @Override
     public void onClick(View v) {
+        // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
+        if (v.getId() == R.id.btn_blackout_mode) {
+            dismiss();
+            if (game != null) {
+                game.toggleBlackoutMode();
+            }
+            return;
+        }
+        // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
         if (v.getId() == R.id.btn_virtual_mouse) {
             if (game != null) {
                 game.toggleVirtualMouse();
