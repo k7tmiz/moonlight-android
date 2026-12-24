@@ -267,6 +267,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
     private BlackoutModeController blackoutModeController;
     private View backgroundTouchView;
+    private boolean floatingViewWasVisibleForBlackout;
     // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
 
     public PreferenceConfiguration prefConfig;
@@ -5766,6 +5767,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
         setVirtualMouseInputSuppressed(true);
         setVideoZoomInputSuppressed(true);
+        if (floatingView != null && floatingView.getVisibility() == View.VISIBLE) {
+            floatingViewWasVisibleForBlackout = true;
+            floatingView.setVisibility(View.GONE);
+        }
         Toast.makeText(this, "黑屏模式已开启：三指轻点透视键位，三指长按或返回键退出", Toast.LENGTH_LONG).show();
         logSessionInfo("INPUT", "黑屏模式开启");
     }
@@ -5777,6 +5782,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         blackoutModeController.exit();
         setVirtualMouseInputSuppressed(false);
         setVideoZoomInputSuppressed(false);
+        if (floatingViewWasVisibleForBlackout) {
+            floatingViewWasVisibleForBlackout = false;
+            if (floatingView != null) {
+                floatingView.setVisibility(View.VISIBLE);
+            }
+        }
         Toast.makeText(this, "黑屏模式已退出", Toast.LENGTH_SHORT).show();
         logSessionInfo("INPUT", "黑屏模式退出");
     }
@@ -7656,6 +7667,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         floatingView.setFloatingViewListener(new AXFloatingViewListener() {
             @Override
             public void onClick(AXFloatingMagnetView magnetView) {
+                // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
+                if (isBlackoutModeActive()) {
+                    return;
+                }
+                // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
                 switch (prefConfig.axFloatingOperate){
                     case 0://游戏菜单
                         showGameMenu();
