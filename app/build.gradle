@@ -18,9 +18,9 @@ android {
         minSdk 21
         targetSdk 34
 
-        versionName "26.12.20-k.5"
-        versionCode = 26122505
-        buildConfigField "int", "AXI_CODE", "26122505"
+        versionName "26.12.20-k.6"
+        versionCode = 26122506
+        buildConfigField "int", "AXI_CODE", "26122506"
         buildConfigField "boolean", "HAS_KISHI_HAPTICS", gradle.ext.hasKishiHaptics.toString()
         buildConfigField "boolean", "HAS_STEREO3D_AI", gradle.ext.hasStereo3dAi.toString()
         buildConfigField "boolean", "HAS_VULKAN_FRAMEGEN", gradle.ext.hasVulkanFrameGen.toString()

@@ -1,12 +1,18 @@
 {
   "data": {
     "latest": {
-      "code": 26122505,
-      "versionName": "26.12.20-k.5",
-      "desc": "月光·k7tmiz 26.12.20-k.5（基于原版 26.12.20）\n\n- 发布流程：每次推送到 master 自动校验版本号必须升级、更新日志必须存在，否则构建失败\n- GitHub Release 页面直接显示完整中文更新日志、版本号、versionCode、提交与构建信息\n- 新增 CHANGELOG.md 记录每个版本的更新内容；update.json 同步供应用内「检查更新 / 版本日志」使用\n- 其余同 k.4：黑屏模式按键常显、震动跟随「按键震动」开关、三指手势仅在空白黑区起手生效",
+      "code": 26122506,
+      "versionName": "26.12.20-k.6",
+      "desc": "月光·k7tmiz 26.12.20-k.6（基于原版 26.12.20）\n\n- Release 标题去掉「最新构建」前缀，直接使用版本号（如 v26.12.20-k.6）\n- 其余同 k.5：每次推送 master 自动校验版本号与更新日志、Release 正文展示完整更新日志、CHANGELOG.md / update.json 同步、固定签名可覆盖升级",
       "github": "https://github.com/k7tmiz/moonlight-android/releases"
     },
     "history": [
+      {
+        "code": 26122506,
+        "versionName": "26.12.20-k.6",
+        "desc": "月光·k7tmiz 26.12.20-k.6（基于原版 26.12.20）\n\n- Release 标题去掉「最新构建」前缀，直接使用版本号（如 v26.12.20-k.6）\n- 其余同 k.5：每次推送 master 自动校验版本号与更新日志、Release 正文展示完整更新日志、CHANGELOG.md / update.json 同步、固定签名可覆盖升级",
+        "github": "https://github.com/k7tmiz/moonlight-android/releases"
+      },
       {
         "code": 26122505,
         "versionName": "26.12.20-k.5",

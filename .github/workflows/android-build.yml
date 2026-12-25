@@ -169,7 +169,7 @@ jobs:
           CODE="$(python3 -c "import json;print(json.load(open('update.json', encoding='utf-8'))['data']['latest']['code'])")"
           CHANGELOG="$(python3 -c "import json;print(json.load(open('update.json', encoding='utf-8'))['data']['latest']['desc'].strip())")"
           NOTES=$(printf '## 月光·k7tmiz v%s\n\n> 更新日志同步自 update.json，与应用内「检查更新 / 版本日志」一致。\n\n%s\n\n---\n- 版本号：%s (versionCode %s)\n- 提交：`%s`\n- 构建时间：%s UTC\n- 文件：`moonlight-k7tmiz-debug.apk`（非 Root 调试包，包名 `com.limelight.debug`，固定签名可覆盖升级）\n' "$VERSION" "$CHANGELOG" "$VERSION" "$CODE" "$GITHUB_SHA" "$(date -u '+%Y-%m-%d %H:%M')")
-          TITLE="最新构建 v${VERSION}（master）"
+          TITLE="v${VERSION}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --latest
           else
