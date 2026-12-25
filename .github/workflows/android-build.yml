@@ -26,6 +26,69 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Validate version and changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENFORCE_NEW_VERSION: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/master') || github.event_name == 'workflow_dispatch' }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re, subprocess, sys
+
+          build = open('app/build.gradle', encoding='utf-8').read()
+          m_name = re.search(r'versionName\s+"([^"]+)"', build)
+          m_code = re.search(r'versionCode\s*=?\s*(\d+)', build)
+          m_axi = re.search(r'"AXI_CODE"\s*,\s*"(\d+)"', build)
+          if not (m_name and m_code and m_axi):
+              print("::error::无法从 app/build.gradle 解析 versionName / versionCode / AXI_CODE")
+              sys.exit(1)
+          vname, vcode, axi = m_name.group(1), int(m_code.group(1)), int(m_axi.group(1))
+
+          data = json.load(open('update.json', encoding='utf-8'))['data']
+          latest = data.get('latest') or {}
+          history = data.get('history') or []
+          errors = []
+          if latest.get('versionName') != vname:
+              errors.append(f"update.json latest.versionName={latest.get('versionName')!r} 与 build.gradle versionName={vname!r} 不一致")
+          if int(latest.get('code') or 0) != vcode:
+              errors.append(f"update.json latest.code={latest.get('code')!r} 与 build.gradle versionCode={vcode} 不一致")
+          if axi != vcode:
+              errors.append(f"build.gradle AXI_CODE={axi} 与 versionCode={vcode} 不一致")
+          if not str(latest.get('desc') or '').strip():
+              errors.append("update.json latest.desc 不能为空（必须写更新日志）")
+          if not any(h.get('versionName') == vname and int(h.get('code') or 0) == vcode for h in history):
+              errors.append(f"update.json history 缺少当前版本 {vname} ({vcode}) 的条目")
+          changelog = open('CHANGELOG.md', encoding='utf-8').read() if os.path.exists('CHANGELOG.md') else ''
+          if f"## v{vname}" not in changelog:
+              errors.append(f"CHANGELOG.md 缺少 '## v{vname}' 条目")
+          if errors:
+              for e in errors:
+                  print(f"::error::{e}")
+              sys.exit(1)
+
+          print(f"Version: {vname} (versionCode {vcode})")
+
+          if os.environ.get('ENFORCE_NEW_VERSION') == 'true':
+              try:
+                  prev = subprocess.check_output(
+                      ['gh', 'release', 'view', 'latest', '--json', 'body', '--jq', '.body'],
+                      text=True, stderr=subprocess.DEVNULL)
+              except subprocess.CalledProcessError:
+                  prev = ''
+              m_prev_name = re.search(r'版本号：\s*([^\s（(]+)', prev)
+              m_prev_code = re.search(r'versionCode\s+(\d+)', prev)
+              if m_prev_name and m_prev_name.group(1) == vname:
+                  print(f"::error::版本号 {vname} 与上一次发布（latest Release）相同；每次推送 master 都必须先升级版本号，并同步更新 update.json 与 CHANGELOG.md")
+                  sys.exit(1)
+              if m_prev_code and vcode <= int(m_prev_code.group(1)):
+                  print(f"::error::versionCode {vcode} 必须大于上一次发布的 {m_prev_code.group(1)}")
+                  sys.exit(1)
+              if m_prev_name:
+                  print(f"Previous release version: {m_prev_name.group(1)} -> new: {vname}")
+              else:
+                  print("Previous release has no version marker; skipping comparison")
+          PY
+
       - name: Set up JDK 21
         uses: actions/setup-java@v6
         with:
@@ -102,8 +165,11 @@ jobs:
         run: |
           set -euo pipefail
           TAG="latest"
-          TITLE="最新构建（master）"
-          NOTES=$(printf '自动构建自 `%s`\n\n- 提交：%s\n- 构建时间：%s UTC\n- 文件：`moonlight-k7tmiz-debug.apk`（非 Root 调试包，包名 `com.limelight.debug`）\n' "$GITHUB_SHA" "$GITHUB_SHA" "$(date -u '+%Y-%m-%d %H:%M')")
+          VERSION="$(python3 -c "import json;print(json.load(open('update.json', encoding='utf-8'))['data']['latest']['versionName'])")"
+          CODE="$(python3 -c "import json;print(json.load(open('update.json', encoding='utf-8'))['data']['latest']['code'])")"
+          CHANGELOG="$(python3 -c "import json;print(json.load(open('update.json', encoding='utf-8'))['data']['latest']['desc'].strip())")"
+          NOTES=$(printf '## 月光·k7tmiz v%s\n\n> 更新日志同步自 update.json，与应用内「检查更新 / 版本日志」一致。\n\n%s\n\n---\n- 版本号：%s (versionCode %s)\n- 提交：`%s`\n- 构建时间：%s UTC\n- 文件：`moonlight-k7tmiz-debug.apk`（非 Root 调试包，包名 `com.limelight.debug`，固定签名可覆盖升级）\n' "$VERSION" "$CHANGELOG" "$VERSION" "$CODE" "$GITHUB_SHA" "$(date -u '+%Y-%m-%d %H:%M')")
+          TITLE="最新构建 v${VERSION}（master）"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --latest
           else
@@ -118,8 +184,13 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${GITHUB_REF_NAME}"
+          VERSION="$(python3 -c "import json;print(json.load(open('update.json', encoding='utf-8'))['data']['latest']['versionName'])")"
+          CODE="$(python3 -c "import json;print(json.load(open('update.json', encoding='utf-8'))['data']['latest']['code'])")"
+          CHANGELOG="$(python3 -c "import json;print(json.load(open('update.json', encoding='utf-8'))['data']['latest']['desc'].strip())")"
+          NOTES=$(printf '## 月光·k7tmiz %s\n\n%s\n\n---\n- 版本号：%s (versionCode %s)\n- 提交：`%s`\n- 构建时间：%s UTC\n- 文件：`moonlight-k7tmiz-debug.apk`（非 Root 调试包，包名 `com.limelight.debug`，固定签名可覆盖升级）\n' "$VERSION" "$CHANGELOG" "$VERSION" "$CODE" "$GITHUB_SHA" "$(date -u '+%Y-%m-%d %H:%M')")
           if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TAG" --notes "$NOTES"
             gh release upload "$TAG" dist/moonlight-k7tmiz-debug.apk --clobber
           else
-            gh release create "$TAG" dist/moonlight-k7tmiz-debug.apk --title "$TAG" --generate-notes
+            gh release create "$TAG" dist/moonlight-k7tmiz-debug.apk --title "$TAG" --notes "$NOTES"
           fi
