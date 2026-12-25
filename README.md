@@ -76,7 +76,10 @@ HDR、外接显示和手柄高级反馈的可用性取决于设备、系统与�
 1. 检出代码与子模块（`moonlight-common-c`）；
 2. 安装 JDK 21、Android SDK 34、NDK `27.0.12077973`；
 3. 执行 `./gradlew -PincludeKishiHaptics=false -PincludeStereo3dAi=false -PincludeVulkanFrameGen=false :app:assembleNonRootDebug`；
-4. 上传 APK artifact，并在 `master` / 手动触发时更新 GitHub Releases 中的最新 APK。
+4. 上传 APK artifact，并在 `master` / 手动触发时更新 GitHub Releases 中的最新 APK；
+5. 用仓库 Secrets 里的固定签名密钥（`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`）签名并校验证书指纹，同一密钥签出的 APK 可以直接覆盖安装、无需卸载。
+
+> 本地构建如果没有传入 `-Pk7tmizKeystoreFile=…` 等签名参数，会回退到 Android 默认调试签名，仅用于自己调试；正式安装包以 Releases 里的为准。
 
 ### 本地构建
 

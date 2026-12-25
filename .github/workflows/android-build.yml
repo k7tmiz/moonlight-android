@@ -35,6 +35,18 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      - name: Decode signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret is not configured"
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/k7tmiz-signing.p12"
+          echo "K7_KEYSTORE_FILE=$RUNNER_TEMP/k7tmiz-signing.p12" >> "$GITHUB_ENV"
+
       - name: Install Android SDK packages
         run: |
           set +o pipefail
@@ -43,14 +55,38 @@ jobs:
           "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" "ndk;27.0.12077973" > /dev/null
 
       - name: Build debug APK
+        env:
+          K7_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          K7_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
-          ./gradlew -PincludeKishiHaptics=false -PincludeStereo3dAi=false -PincludeVulkanFrameGen=false :app:assembleNonRootDebug --stacktrace
+          set -euo pipefail
+          if [ -z "$K7_KEYSTORE_PASSWORD" ] || [ -z "$K7_KEY_ALIAS" ]; then
+            echo "::error::Android signing secrets are not configured"
+            exit 1
+          fi
+          ./gradlew -PincludeKishiHaptics=false -PincludeStereo3dAi=false -PincludeVulkanFrameGen=false \
+            -Pk7tmizKeystoreFile="$K7_KEYSTORE_FILE" \
+            -Pk7tmizKeystorePassword="$K7_KEYSTORE_PASSWORD" \
+            -Pk7tmizKeyAlias="$K7_KEY_ALIAS" \
+            -Pk7tmizKeyPassword="$K7_KEYSTORE_PASSWORD" \
+            :app:assembleNonRootDebug --stacktrace
 
       - name: Prepare APK
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/nonRoot/debug/*.apk dist/moonlight-k7tmiz-debug.apk
           ls -lh dist
+
+      - name: Verify APK signature
+        run: |
+          set -euo pipefail
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
+          CERTS="$("$APKSIGNER" verify --print-certs dist/moonlight-k7tmiz-debug.apk)"
+          echo "$CERTS"
+          if ! echo "$CERTS" | grep -qi "certificate SHA-256 digest: e95ce0ef90863198b56c16c686ab3b88160d7ed50757d6e0b3060a6fc6841f35"; then
+            echo "::error::APK is not signed with the persistent k7tmiz signing key"
+            exit 1
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7

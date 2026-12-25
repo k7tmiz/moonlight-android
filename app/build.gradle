@@ -3,6 +3,10 @@ apply plugin: 'com.android.application'
 def privateModuleProtectionEnabled = gradle.ext.protectPrivateModules &&
         (gradle.ext.hasKishiHaptics || gradle.ext.hasStereo3dAi || gradle.ext.hasVulkanFrameGen)
 
+// Optional persistent signing keystore, injected by CI through -P Gradle properties.
+// Local builds that don't pass these properties keep the default Android debug keystore.
+def forkKeystoreFile = providers.gradleProperty('k7tmizKeystoreFile').orNull
+
 android {
     ndkVersion "27.0.12077973"
 
@@ -94,11 +98,26 @@ android {
         }
     }
 
+    signingConfigs {
+        if (forkKeystoreFile) {
+            forkSigning {
+                storeFile file(forkKeystoreFile)
+                storeType 'pkcs12'
+                storePassword providers.gradleProperty('k7tmizKeystorePassword').orNull
+                keyAlias providers.gradleProperty('k7tmizKeyAlias').orNull
+                keyPassword providers.gradleProperty('k7tmizKeyPassword').orNull
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix ".debug"
             resValue "string", "app_label", "月光·k7tmiz"
             resValue "string", "app_label_root", "月光·k7tmiz (Root)"
+            if (forkKeystoreFile) {
+                signingConfig signingConfigs.forkSigning
+            }
 
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
@@ -138,6 +157,9 @@ android {
 //            resValue "string", "app_label", "安兔兔·月光"
             resValue "string", "app_label", "月光·k7tmiz"
             resValue "string", "app_label_root", "月光·k7tmiz (Root)"
+            if (forkKeystoreFile) {
+                signingConfig signingConfigs.forkSigning
+            }
 
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
