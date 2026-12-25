@@ -2,6 +2,7 @@ package com.limelight.extensions.blackout;
 
 import android.app.Activity;
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Handler;
@@ -9,6 +10,8 @@ import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.MotionEvent;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -19,21 +22,28 @@ import com.limelight.LimeLog;
 /**
  * EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [ADDED]
  *
- * <p>Blackout ("blind control") mode: the streamed video is hidden behind a full-screen opaque
- * black layer while the custom virtual key/joystick layouts stay visible on top of it, so the
- * phone becomes a plain controller pad whose keys can always be seen. The black layer is
- * inserted into the activity content view directly above the video/punch-hole layers
- * (SurfaceView punches a hole in everything drawn before it, so the layer must come after the
- * video views) and directly below the lowest control layer (virtual key/joystick elements and
- * the full-keyboard view), which therefore stay drawn and interactive above the black frame.</p>
+ * <p>Blackout ("blind control") mode: the streamed video is hidden behind a dedicated black
+ * {@link SurfaceView} while the custom virtual key/joystick layouts stay visible on top of it,
+ * so the phone becomes a plain controller pad whose keys can always be seen.</p>
+ *
+ * <p>Why a SurfaceView instead of a plain black View: the streamed picture is rendered by
+ * separate SurfaceView surfaces placed behind the window. A plain opaque View painted over
+ * them makes the window opaque there; on some devices/compositors that makes the window layer
+ * cover the video surface and the video freezes on its last frame instead of turning black.
+ * The black layer is therefore a media-overlay SurfaceView ({@code setZOrderMediaOverlay(true)}
+ * puts its surface above the video surfaces but still behind the window), painted solid black
+ * through its SurfaceHolder. The window then keeps its normal transparent punch-hole where the
+ * video/black SurfaceViews sit, while the control views (drawn after the black SurfaceView)
+ * remain visible in the window layer above it. Video decoding/rendering is never paused; it
+ * simply keeps running behind the black surface, so leaving blackout or peeking is instant.</p>
  *
  * <p>Hidden touch gestures while blackout mode is active (they only engage when the gesture
  * starts on empty black space, outside any virtual key/joystick, so multi-finger control
  * play such as stick + two buttons never triggers them):</p>
  * <ul>
- *   <li><b>Three-finger tap</b>: video peek. The black layer is hidden for a few seconds so
- *   the live streamed picture can be checked, then the screen returns to black with the keys
- *   still visible.</li>
+ *   <li><b>Three-finger tap</b>: video peek. The black SurfaceView is made invisible for a few
+ *   seconds so the live streamed picture can be checked, then it is shown (and repainted
+ *   black) again with the keys still visible.</li>
  *   <li><b>Three-finger long press</b> (1.2 s): leave blackout mode.</li>
  * </ul>
  *
@@ -86,9 +96,25 @@ public final class BlackoutModeController {
         }
     };
 
-    private View overlayView;
+    private SurfaceView blackSurfaceView;
     private Vibrator vibrator;
     private boolean peekActive;
+
+    private final SurfaceHolder.Callback blackSurfaceCallback = new SurfaceHolder.Callback() {
+        @Override
+        public void surfaceCreated(SurfaceHolder holder) {
+            drawBlackSurface(holder);
+        }
+
+        @Override
+        public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+            drawBlackSurface(holder);
+        }
+
+        @Override
+        public void surfaceDestroyed(SurfaceHolder holder) {
+        }
+    };
 
     public BlackoutModeController(Activity activity, Host host, Runnable exitRequester) {
         this.activity = activity;
@@ -129,26 +155,27 @@ public final class BlackoutModeController {
         }
         ViewGroup contentGroup = (ViewGroup) content;
 
-        if (overlayView == null) {
-            overlayView = new View(activity);
-            overlayView.setBackgroundColor(Color.BLACK);
-            overlayView.setClickable(false);
-            overlayView.setFocusable(false);
-            overlayView.setFocusableInTouchMode(false);
-            overlayView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        if (blackSurfaceView == null) {
+            blackSurfaceView = new SurfaceView(activity);
+            // Media-overlay surfaces sit above the video SurfaceViews but still behind the
+            // window; the window keeps its normal transparent hole and only the control views
+            // drawn after this sibling stay visible above the black surface.
+            blackSurfaceView.setZOrderMediaOverlay(true);
+            blackSurfaceView.setFocusable(false);
+            blackSurfaceView.setFocusableInTouchMode(false);
+            blackSurfaceView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            blackSurfaceView.getHolder().addCallback(blackSurfaceCallback);
         }
-        if (overlayView.getParent() instanceof ViewGroup) {
-            ((ViewGroup) overlayView.getParent()).removeView(overlayView);
+        if (blackSurfaceView.getParent() instanceof ViewGroup) {
+            ((ViewGroup) blackSurfaceView.getParent()).removeView(blackSurfaceView);
         }
-        // Insert directly above the video layers and directly below the lowest control layer.
-        // SurfaceView.draw() punches a hole through everything drawn before it, so a black
-        // layer placed below the video views would be erased by the streamed picture; placing
-        // it after them hides the video while the control layers drawn after it stay visible.
+        // Insert directly before the lowest control layer so the black SurfaceView's window
+        // punch-hole is cleared before the controls draw, keeping the keys visible on top.
         int insertIndex = findBlackLayerInsertIndex(contentGroup);
-        contentGroup.addView(overlayView, insertIndex, new FrameLayout.LayoutParams(
+        contentGroup.addView(blackSurfaceView, insertIndex, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
-        overlayView.setVisibility(View.VISIBLE);
+        blackSurfaceView.setVisibility(View.VISIBLE);
 
         gestureMachine.setActive(true);
         peekActive = false;
@@ -162,10 +189,12 @@ public final class BlackoutModeController {
         // Keep any in-flight hijacked/swallowed gesture swallowing until fingers lift.
         gestureMachine.setActive(false);
         peekActive = false;
-        if (overlayView != null) {
-            overlayView.setVisibility(View.VISIBLE);
-            if (overlayView.getParent() instanceof ViewGroup) {
-                ((ViewGroup) overlayView.getParent()).removeView(overlayView);
+        if (blackSurfaceView != null) {
+            // Removing the SurfaceView destroys its surface; the video SurfaceView never
+            // noticed blackout, so the live picture is visible again immediately.
+            blackSurfaceView.setVisibility(View.INVISIBLE);
+            if (blackSurfaceView.getParent() instanceof ViewGroup) {
+                ((ViewGroup) blackSurfaceView.getParent()).removeView(blackSurfaceView);
             }
         }
         if (wasActive) {
@@ -177,8 +206,36 @@ public final class BlackoutModeController {
         handler.removeCallbacksAndMessages(null);
         gestureMachine.reset();
         exit();
-        overlayView = null;
+        if (blackSurfaceView != null) {
+            blackSurfaceView.getHolder().removeCallback(blackSurfaceCallback);
+        }
+        blackSurfaceView = null;
         vibrator = null;
+    }
+
+    private void drawBlackSurface(SurfaceHolder holder) {
+        Canvas canvas = null;
+        try {
+            canvas = holder.lockCanvas();
+            if (canvas != null) {
+                canvas.drawColor(Color.BLACK);
+            }
+        }
+        catch (RuntimeException e) {
+            LimeLog.warning("Blackout mode: failed to lock black surface canvas: "
+                    + e.getMessage());
+        }
+        finally {
+            if (canvas != null) {
+                try {
+                    holder.unlockCanvasAndPost(canvas);
+                }
+                catch (RuntimeException e) {
+                    LimeLog.warning("Blackout mode: failed to post black surface frame: "
+                            + e.getMessage());
+                }
+            }
+        }
     }
 
     /**
@@ -262,7 +319,7 @@ public final class BlackoutModeController {
         boolean[] isControlLayer = new boolean[childCount];
         for (int i = 0; i < childCount; i++) {
             View child = contentGroup.getChildAt(i);
-            isControlLayer[i] = child != overlayView && host.isControlLayer(child);
+            isControlLayer[i] = child != blackSurfaceView && host.isControlLayer(child);
         }
         return BlackoutLayerPlacement.findInsertIndex(isControlLayer);
     }
@@ -278,8 +335,9 @@ public final class BlackoutModeController {
             return;
         }
         peekActive = true;
-        if (overlayView != null) {
-            overlayView.setVisibility(View.INVISIBLE);
+        if (blackSurfaceView != null) {
+            // Hiding the black SurfaceView exposes the still-running video surface below.
+            blackSurfaceView.setVisibility(View.INVISIBLE);
         }
         handler.postDelayed(endPeekRunnable, PEEK_DURATION_MS);
         LimeLog.info("Blackout mode: video peek shown");
@@ -294,8 +352,9 @@ public final class BlackoutModeController {
         if (!isActive()) {
             return;
         }
-        if (overlayView != null) {
-            overlayView.setVisibility(View.VISIBLE);
+        if (blackSurfaceView != null) {
+            // Showing it recreates the surface; surfaceCreated redraws it solid black.
+            blackSurfaceView.setVisibility(View.VISIBLE);
         }
         LimeLog.info("Blackout mode: video peek hidden");
     }

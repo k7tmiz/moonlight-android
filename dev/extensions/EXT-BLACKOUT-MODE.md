@@ -19,14 +19,18 @@
   - `app/src/main/res/layout/dialog_game_menu.xml`
   - `.github/workflows/android-build.yml` (unit test step)
 - Entry point: in-stream game menu → 「黑屏模式」.
-- Visual behavior: an opaque black, non-clickable view is inserted into the activity content view directly
-  above the video/punch-hole layers and directly below the lowest custom control layer (virtual key/joystick
-  elements and the full-keyboard view). `SurfaceView.draw()` punches a hole through everything drawn before it,
-  so a layer placed below the video views would be erased by the streamed picture; placing the black layer
-  after the video views hides them, while the control layers drawn after it stay visible and interactive on top
-  of the black frame. Non-control overlays are hidden explicitly while blackout is active: performance overlay,
-  connection notification, floating ball, virtual mouse (input suppressed) and video zoom (input suppressed →
-  GONE). Window brightness is left untouched so the key layout stays readable.
+- Visual behavior: the black layer is a dedicated `SurfaceView` with `setZOrderMediaOverlay(true)` inserted into the
+  activity content view directly before the lowest custom control layer (virtual key/joystick elements and the
+  full-keyboard view). Its surface layer sits above the video SurfaceView surfaces (system direct / GLES FSR /
+  Vulkan) but still behind the window; the surface is filled solid black through `SurfaceHolder.lockCanvas()` on
+  `surfaceCreated`/`surfaceChanged`. Because the window layer keeps its normal transparent punch-hole, the video
+  keeps decoding/compositing normally behind the black surface instead of freezing on its last frame (the previous
+  plain opaque View made the window opaque over the video and could freeze it). The control layers are drawn after
+  the black SurfaceView so they stay visible and interactive on top. The three-finger peek makes the black
+  `SurfaceView` invisible for 3 seconds (exposing the still-running video) and shows it again afterwards (its
+  surface is repainted black on creation). Non-control overlays are hidden explicitly while blackout is active:
+  performance overlay, connection notification, floating ball, virtual mouse (input suppressed) and video zoom
+  (input suppressed → GONE). Window brightness is left untouched so the key layout stays readable.
 - Input behavior: empty black space keeps the normal streaming touch / mouse-mode behavior, so dragging there moves
   the mouse (camera look) as configured (touchpad mode, direct/absolute mouse, native multi-touch, etc.). Custom
   virtual keys and joysticks still take priority. Before the black layer is mounted, the virtual gamepad/keyboard
