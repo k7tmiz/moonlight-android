@@ -89,6 +89,14 @@ git submodule update --init --recursive
 
 APK 输出到 `app/build/outputs/apk/nonRoot/debug/`。
 
+## 版本号规则
+
+- **versionName**：`<原版版本号>-k.<序号>`，例如 `26.12.20-k.3` 表示基于原版 `26.12.20` 的第 3 个改版。合并上游新版本后前缀跟着换（例如 `26.12.28-k.1`），序号从 1 重新开始；同一原版上的自建修改继续加序号。
+- **versionCode**：`YYMMDD * 100 + 两位序号`（例如 `26122503` = 2026-12-25 的第 03 个包）。只增不减，与原版的 503/504… 无关，保证 Android 始终按升级处理。
+- **AXI_CODE**（应用内检查更新、版本日志用）与 `versionCode` 保持一致；`update.json` 里的 `code` 和 `versionName` 同步更新。
+- **发布方式**：`master` 每次推送自动更新 `latest` Release（滚动构建）；要发固定版本时，推一个与 versionName 同名的 `v*` 标签（如 `v26.12.20-k.3`），workflow 会生成对应的正式 Release。
+- **合并上游**：`git fetch upstream && git merge upstream/master`。冲突时 `app/build.gradle` 用新的原版版本号并把 `-k.` 序号重置为 1，其余品牌与功能改动保留；`versionCode` 按当天日期重新生成。
+
 ## 与上游同步
 
 本仓库是 [月光·阿西西](https://github.com/Axixi2233/moonlight-android) 的 fork，不会向上游提交 PR；但会定期合并上游更新并保留自己的修改：
