@@ -4267,14 +4267,6 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @SuppressLint("ClickableViewAccessibility")
     @Override
     public boolean onTouch(View view, MotionEvent event) {
-        // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
-        // In blackout mode, blind touches on the hidden video surface must not turn into
-        // touchpad / absolute-touch mouse input. Custom in-stream control layouts are
-        // separate views and keep working; their touches never reach this listener.
-        if (isBlackoutModeActive() && (view == streamView || view == backgroundTouchView)) {
-            return true;
-        }
-        // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
         if (event.getAction() == MotionEvent.ACTION_DOWN) {
             // Tell the OS not to buffer input events for us
             //

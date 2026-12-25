@@ -27,13 +27,14 @@
   of the black frame. Non-control overlays are hidden explicitly while blackout is active: performance overlay,
   connection notification, floating ball, virtual mouse (input suppressed) and video zoom (input suppressed →
   GONE). Window brightness is left untouched so the key layout stays readable.
-- Input behavior: finger touches on the stream/background surfaces are ignored so taps on empty black space do
-  not become touchpad clicks; custom virtual keys and joysticks remain interactive. Before the black layer is
-  mounted, the virtual gamepad/keyboard controllers are switched back from any edit mode (move/resize/disable
-  panels) to `Active`, so their toolbars cannot stay above the black layer and keys send input instead of
-  dragging. The game menu cannot be opened and in-app “AXIX” macro shortcuts that would toggle hidden UI are
-  swallowed while blackout is active. Leaving the stream state (connection failure/termination) automatically
-  exits blackout so failure UI becomes visible again.
+- Input behavior: empty black space keeps the normal streaming touch / mouse-mode behavior, so dragging there moves
+  the mouse (camera look) as configured (touchpad mode, direct/absolute mouse, native multi-touch, etc.). Custom
+  virtual keys and joysticks still take priority. Before the black layer is mounted, the virtual gamepad/keyboard
+  controllers are switched back from any edit mode (move/resize/disable panels) to `Active`, so their toolbars cannot
+  stay above the black layer and keys send input instead of dragging. Three-finger peek/exit hijacking still only
+  engages on empty black space; the game menu cannot be opened and in-app “AXIX” macro shortcuts that would toggle
+  hidden UI are swallowed while blackout is active. Leaving the stream state (connection failure/termination)
+  automatically exits blackout so failure UI becomes visible again.
 - Hidden gestures (only engaged when the gesture starts on empty black space and no pointer lands on a
   custom control view or the full-keyboard view, so stick + multi-button play never triggers or cancels them):
   - Three-finger tap (≤ 500 ms): video peek for 3 seconds. The black layer is hidden so the live video can be
