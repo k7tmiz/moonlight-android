@@ -5750,7 +5750,19 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
     private BlackoutModeController getBlackoutModeController() {
         if (blackoutModeController == null) {
-            blackoutModeController = new BlackoutModeController(this, this::isBlackoutControlHit, this::exitBlackoutMode);
+            blackoutModeController = new BlackoutModeController(this,
+                    new BlackoutModeController.Host() {
+                        @Override
+                        public boolean isControlHitAt(MotionEvent ev, int pointerIndex) {
+                            return isBlackoutControlHit(ev, pointerIndex);
+                        }
+
+                        @Override
+                        public boolean isControlLayer(View child) {
+                            return isBlackoutControlLayer(child);
+                        }
+                    },
+                    this::exitBlackoutMode);
         }
         return blackoutModeController;
     }
@@ -5831,9 +5843,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     private void exitBlackoutModeForStreamEnd() {
-        if (!isBlackoutModeActive()) {
-            return;
-        }
+        // Always hop to the UI thread (native callbacks call this from other threads) and
+        // check the state there, avoiding cross-thread visibility issues.
         runOnUiThread(() -> {
             if (isBlackoutModeActive()) {
                 exitBlackoutMode();
@@ -5899,6 +5910,29 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     && rawY >= location[1] && rawY < location[1] + child.getHeight()) {
                 return true;
             }
+        }
+        // The full-keyboard layout is also a custom control area: protect multi-finger key
+        // presses there from the three-finger gesture and give them hit feedback as well.
+        if (keyBoardLayoutController != null && keyBoardLayoutController.isVisible()) {
+            View keyboardView = keyBoardLayoutController.getKeyboardView();
+            if (keyboardView != null && keyboardView.getVisibility() == View.VISIBLE) {
+                keyboardView.getLocationOnScreen(location);
+                if (rawX >= location[0] && rawX < location[0] + keyboardView.getWidth()
+                        && rawY >= location[1] && rawY < location[1] + keyboardView.getHeight()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean isBlackoutControlLayer(View child) {
+        if (child instanceof keyBoardVirtualControllerElement) {
+            return true;
+        }
+        if (keyBoardLayoutController != null) {
+            View keyboardView = keyBoardLayoutController.getKeyboardView();
+            return keyboardView != null && child == keyboardView;
         }
         return false;
     }

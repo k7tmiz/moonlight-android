@@ -22,9 +22,10 @@ import com.limelight.LimeLog;
  * <p>Blackout ("blind control") mode: the streamed video is hidden behind a full-screen opaque
  * black layer while the custom virtual key/joystick layouts stay visible on top of it, so the
  * phone becomes a plain controller pad whose keys can always be seen. The black layer is
- * inserted as the bottom-most child of the activity content view: SurfaceView video surfaces
- * render behind the window and are covered by it, while the custom virtual key/joystick views
- * (later siblings in the same container) remain drawn and interactive above it.</p>
+ * inserted into the activity content view directly above the video/punch-hole layers
+ * (SurfaceView punches a hole in everything drawn before it, so the layer must come after the
+ * video views) and directly below the control layers (virtual key/joystick elements and the
+ * full-keyboard view), which therefore stay drawn and interactive above the black frame.</p>
  *
  * <p>Hidden touch gestures while blackout mode is active (they only engage when the gesture
  * starts on empty black space, outside any virtual key/joystick, so multi-finger control
@@ -42,9 +43,13 @@ import com.limelight.LimeLog;
  * the host activity.</p>
  */
 public final class BlackoutModeController {
-    /** Hit test supplied by the host activity to tell whether a pointer lands on a control. */
-    public interface ControlHitTester {
+    /** Host callbacks supplied by the Game activity. */
+    public interface Host {
+        /** @return true when the pointer of this event lands on a custom control view. */
         boolean isControlHitAt(MotionEvent ev, int pointerIndex);
+
+        /** @return true for content children that must stay visible above the black layer. */
+        boolean isControlLayer(View child);
     }
 
     private static final long EXIT_HOLD_MS = 1200L;
@@ -54,7 +59,7 @@ public final class BlackoutModeController {
     private static final long HIT_FEEDBACK_MS = 15L;
 
     private final Activity activity;
-    private final ControlHitTester hitTester;
+    private final Host host;
     private final Runnable exitRequester;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -94,10 +99,9 @@ public final class BlackoutModeController {
     private boolean gestureStartedOnControl;
     private long gestureStartEventTime;
 
-    public BlackoutModeController(Activity activity, ControlHitTester hitTester,
-                                  Runnable exitRequester) {
+    public BlackoutModeController(Activity activity, Host host, Runnable exitRequester) {
         this.activity = activity;
-        this.hitTester = hitTester;
+        this.host = host;
         this.exitRequester = exitRequester;
     }
 
@@ -126,9 +130,12 @@ public final class BlackoutModeController {
         if (overlayView.getParent() instanceof ViewGroup) {
             ((ViewGroup) overlayView.getParent()).removeView(overlayView);
         }
-        // Bottom-most content child: covers SurfaceView video and every non-control layer
-        // below the custom key/joystick views, which stay visible on top of the black frame.
-        contentGroup.addView(overlayView, 0, new FrameLayout.LayoutParams(
+        // Insert directly above the video layers and directly below the lowest control layer.
+        // SurfaceView.draw() punches a hole through everything drawn before it, so a black
+        // layer placed below the video views would be erased by the streamed picture; placing
+        // it after them hides the video while the control layers drawn after it stay visible.
+        int insertIndex = findBlackLayerInsertIndex(contentGroup);
+        contentGroup.addView(overlayView, insertIndex, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
         overlayView.setVisibility(View.VISIBLE);
@@ -190,7 +197,7 @@ public final class BlackoutModeController {
             // the first finger landed on a virtual control (those gestures are never hijacked).
             swallowUntilUp = false;
             gestureHijacked = false;
-            gestureStartedOnControl = hitTester != null && hitTester.isControlHitAt(ev, 0);
+            gestureStartedOnControl = host != null && host.isControlHitAt(ev, 0);
             cancelHoldTimer();
         }
 
@@ -252,15 +259,30 @@ public final class BlackoutModeController {
     }
 
     private boolean anyPointerOnControl(MotionEvent ev) {
-        if (hitTester == null) {
+        if (host == null) {
             return false;
         }
         for (int i = 0; i < ev.getPointerCount(); i++) {
-            if (hitTester.isControlHitAt(ev, i)) {
+            if (host.isControlHitAt(ev, i)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private int findBlackLayerInsertIndex(ViewGroup contentGroup) {
+        if (host == null) {
+            return contentGroup.getChildCount();
+        }
+        int insertIndex = contentGroup.getChildCount();
+        for (int i = 0; i < contentGroup.getChildCount(); i++) {
+            View child = contentGroup.getChildAt(i);
+            if (child != overlayView && host.isControlLayer(child)) {
+                insertIndex = i;
+                break;
+            }
+        }
+        return insertIndex;
     }
 
     /** Light vibration confirming that a blind tap landed on a virtual key or joystick. */

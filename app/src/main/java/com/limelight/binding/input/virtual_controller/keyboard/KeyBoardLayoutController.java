@@ -462,6 +462,12 @@ public class KeyBoardLayoutController {
         return keyboardView.getVisibility() == View.VISIBLE;
     }
 
+    // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
+    public View getKeyboardView() {
+        return keyboardView;
+    }
+    // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
+
     public void switchShowHide() {
         if (keyboardView.getVisibility() == View.VISIBLE) {
             hide();

@@ -13,19 +13,21 @@
   - `app/src/main/java/com/limelight/binding/input/virtual_controller/keyboard/KeyBoardController.java`
   - `app/src/main/res/layout/dialog_game_menu.xml`
 - Entry point: in-stream game menu → 「黑屏模式」.
-- Visual behavior: an opaque black, non-clickable view is inserted as the bottom-most child of the activity
-  content view. It covers the SurfaceView video surfaces (which render behind the window) and every
-  non-control layer, while the custom virtual key/joystick element views (later siblings) remain visible and
-  interactive on top of the black frame. Non-control overlays are hidden explicitly while blackout is active:
-  performance overlay, connection notification, floating ball, virtual mouse (input suppressed) and video zoom
-  (input suppressed → GONE). Window brightness is left untouched so the key layout stays readable.
+- Visual behavior: an opaque black, non-clickable view is inserted into the activity content view directly
+  above the video/punch-hole layers and directly below the lowest custom control layer (virtual key/joystick
+  elements and the full-keyboard view). `SurfaceView.draw()` punches a hole through everything drawn before it,
+  so a layer placed below the video views would be erased by the streamed picture; placing the black layer
+  after the video views hides them, while the control layers drawn after it stay visible and interactive on top
+  of the black frame. Non-control overlays are hidden explicitly while blackout is active: performance overlay,
+  connection notification, floating ball, virtual mouse (input suppressed) and video zoom (input suppressed →
+  GONE). Window brightness is left untouched so the key layout stays readable.
 - Input behavior: finger touches on the stream/background surfaces are ignored so taps on empty black space do
   not become touchpad clicks; custom virtual keys and joysticks remain interactive. The game menu cannot be
   opened and in-app “AXIX” macro shortcuts that would toggle hidden UI are swallowed while blackout is active.
   Leaving the stream state (connection failure/termination) automatically exits blackout so failure UI becomes
   visible again.
 - Hidden gestures (only engaged when the gesture starts on empty black space and no pointer lands on a
-  custom control view, so stick + multi-button play never triggers or cancels them):
+  custom control view or the full-keyboard view, so stick + multi-button play never triggers or cancels them):
   - Three-finger tap (≤ 500 ms): video peek for 3 seconds. The black layer is hidden so the live video can be
     checked while the key layout stays visible; a second three-finger tap extends the peek.
   - Three-finger long press (1.2 s): exit blackout mode.
@@ -34,10 +36,12 @@
     on the controls underneath are cancelled, so the peek/exit gesture cannot leave keys or sticks stuck down.
 - Hit feedback: follows the existing 「按键震动」 toggle (`PreferenceConfiguration.enableKeyboardVibrate`,
   default off). When it is on, a blind tap landing on a `keyBoardVirtualControllerElement` (button, pad or
-  joystick) vibrates briefly (15 ms) and the per-event 10 ms vibrations inside `KeyBoardController` are skipped
-  while blackout is active, so each hit gives exactly one vibration; when the toggle is off nothing vibrates.
+  joystick) or inside the visible full-keyboard view vibrates briefly (15 ms) and the per-event 10 ms vibrations
+  inside `KeyBoardController` are skipped while blackout is active, so each hit gives exactly one vibration;
+  when the toggle is off nothing vibrates.
 - Upstream isolation: the controller owns the black layer, peek video layer, gesture state machine and hit
-  feedback. `Game` only forwards touch dispatch and control hit-testing, hides/restores non-control overlays,
-  suppresses stream/virtual mouse/zoom input and exposes the toggle state; `GameMenuFragment` only adds the
-  menu button handler; `KeyBoardController` only swallows in-app macro shortcuts and per-event 10 ms
-  vibrations while blackout is active.
+  feedback. `Game` only forwards touch dispatch and control hit-testing/layer detection, hides/restores
+  non-control overlays, suppresses stream/virtual mouse/zoom input and exposes the toggle state;
+  `GameMenuFragment` only adds the menu button handler; `KeyBoardController` only swallows in-app macro
+  shortcuts and per-event 10 ms vibrations while blackout is active; `KeyBoardLayoutController` only exposes
+  its `keyboardView` for control hit-testing and layer detection.

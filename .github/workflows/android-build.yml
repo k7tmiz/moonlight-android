@@ -61,6 +61,9 @@ jobs:
           changelog = open('CHANGELOG.md', encoding='utf-8').read() if os.path.exists('CHANGELOG.md') else ''
           if f"## v{vname}" not in changelog:
               errors.append(f"CHANGELOG.md 缺少 '## v{vname}' 条目")
+          ref = os.environ.get('GITHUB_REF', '')
+          if ref.startswith('refs/tags/v') and ref != f'refs/tags/v{vname}':
+              errors.append(f"tag {ref} 与版本号不一致，应为 refs/tags/v{vname}")
           if errors:
               for e in errors:
                   print(f"::error::{e}")
