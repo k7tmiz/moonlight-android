@@ -4370,6 +4370,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     public void stageFailed(final String stage, final int portFlags, final int errorCode) {
+        // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
+        // Make sure failure dialogs hidden under the blackout layer become visible again.
+        exitBlackoutModeForStreamEnd();
+        // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
         logSessionWarn("CONNECT", "连接阶段失败: " + stage + ", error=" + errorCode
                 + (portFlags != 0 ? ", ports=" + portFlags : ""));
 
@@ -4418,6 +4422,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     public void connectionTerminated(final int errorCode) {
+        // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
+        // Leave blackout so the termination / reconnect UI is visible on screen.
+        exitBlackoutModeForStreamEnd();
+        // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
         if (errorCode == MoonBridge.ML_ERROR_GRACEFUL_TERMINATION) {
             logSessionInfo("CONNECT", "连接正常结束, code=" + errorCode);
         }
@@ -4562,7 +4570,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 }
 
                 if (!isHidingOverlays) {
-                    notificationOverlayView.setVisibility(requestedNotificationOverlayVisibility);
+                    // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
+                    if (!isBlackoutModeActive()) {
+                        notificationOverlayView.setVisibility(requestedNotificationOverlayVisibility);
+                    }
+                    // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
                 }
             }
         });
@@ -5760,6 +5772,18 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (isFinishing() || isBlackoutModeActive()) {
             return;
         }
+        // Hide any visible IME so it cannot stay above the blackout window.
+        if (imeKeyboardExtensionController != null) {
+            imeKeyboardExtensionController.cancelKeyboardShow();
+        }
+        if (getWindow() != null) {
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager) getSystemService(
+                            Context.INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.hideSoftInputFromWindow(getWindow().getDecorView().getWindowToken(), 0);
+            }
+        }
         cancelTouchesForBlackout();
         getBlackoutModeController().enter();
         if (!isBlackoutModeActive()) {
@@ -5767,11 +5791,19 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
         setVirtualMouseInputSuppressed(true);
         setVideoZoomInputSuppressed(true);
+        // The video-level black layer sits underneath the custom key/joystick views, so
+        // non-control overlays must be hidden explicitly while blackout is active.
+        if (performanceOverlayView != null) {
+            performanceOverlayView.setVisibility(View.GONE);
+        }
+        if (notificationOverlayView != null) {
+            notificationOverlayView.setVisibility(View.GONE);
+        }
         if (floatingView != null && floatingView.getVisibility() == View.VISIBLE) {
             floatingViewWasVisibleForBlackout = true;
             floatingView.setVisibility(View.GONE);
         }
-        Toast.makeText(this, "黑屏模式已开启：三指轻点透视键位，三指长按或返回键退出", Toast.LENGTH_LONG).show();
+        Toast.makeText(this, "黑屏模式已开启：按键常显，三指轻点看画面，三指长按或返回键退出", Toast.LENGTH_LONG).show();
         logSessionInfo("INPUT", "黑屏模式开启");
     }
 
@@ -5782,6 +5814,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         blackoutModeController.exit();
         setVirtualMouseInputSuppressed(false);
         setVideoZoomInputSuppressed(false);
+        if (performanceOverlayView != null && prefConfig.enablePerfOverlay && !isHidingOverlays) {
+            performanceOverlayView.setVisibility(View.VISIBLE);
+        }
+        if (notificationOverlayView != null && !isHidingOverlays) {
+            notificationOverlayView.setVisibility(requestedNotificationOverlayVisibility);
+        }
         if (floatingViewWasVisibleForBlackout) {
             floatingViewWasVisibleForBlackout = false;
             if (floatingView != null) {
@@ -5790,6 +5828,17 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
         Toast.makeText(this, "黑屏模式已退出", Toast.LENGTH_SHORT).show();
         logSessionInfo("INPUT", "黑屏模式退出");
+    }
+
+    private void exitBlackoutModeForStreamEnd() {
+        if (!isBlackoutModeActive()) {
+            return;
+        }
+        runOnUiThread(() -> {
+            if (isBlackoutModeActive()) {
+                exitBlackoutMode();
+            }
+        });
     }
 
     private void cancelTouchesForBlackout() {

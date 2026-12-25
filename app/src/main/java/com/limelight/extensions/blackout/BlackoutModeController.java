@@ -12,7 +12,6 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
-import android.view.WindowManager;
 import android.widget.FrameLayout;
 
 import com.limelight.LimeLog;
@@ -20,16 +19,18 @@ import com.limelight.LimeLog;
 /**
  * EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [ADDED]
  *
- * <p>Blackout ("blind control") mode: an opaque black, non-clickable view is mounted as the
- * topmost child of the activity window, hiding the streamed video, performance overlays,
- * virtual key/joystick layouts and floating widgets from the phone screen. Because the
- * overlay does not consume touches, the custom virtual layouts underneath keep receiving
- * input for blind operation, while the host PC keeps showing the game.</p>
+ * <p>Blackout ("blind control") mode: the streamed video is hidden behind a full-screen opaque
+ * black layer while the custom virtual key/joystick layouts stay visible on top of it, so the
+ * phone becomes a plain controller pad whose keys can always be seen. The black layer is
+ * inserted as the bottom-most child of the activity content view: SurfaceView video surfaces
+ * render behind the window and are covered by it, while the custom virtual key/joystick views
+ * (later siblings in the same container) remain drawn and interactive above it.</p>
  *
  * <p>Hidden touch gestures while blackout mode is active:</p>
  * <ul>
- *   <li><b>Three-finger tap</b>: peek. The overlay is hidden for a few seconds so the live
- *   video and the key/joystick layout can be checked, then the screen turns black again.</li>
+ *   <li><b>Three-finger tap</b>: video peek. The black layer is hidden for a few seconds so
+ *   the live streamed picture can be checked, then the screen returns to black with the keys
+ *   still visible.</li>
  *   <li><b>Three-finger long press</b> (1.2 s): leave blackout mode.</li>
  * </ul>
  *
@@ -44,8 +45,6 @@ public final class BlackoutModeController {
     private static final long PEEK_DURATION_MS = 3000L;
     private static final int EXIT_MIN_FINGERS = 3;
     private static final long HIT_FEEDBACK_MS = 15L;
-    // Lowest practical window brightness so LCD backlights do not glow through the black frame.
-    private static final float BLACKOUT_WINDOW_BRIGHTNESS = 0.01f;
 
     private final Activity activity;
     private final Runnable exitRequester;
@@ -85,8 +84,6 @@ public final class BlackoutModeController {
     private boolean holdTimerScheduled;
     private boolean peekActive;
     private long gestureStartEventTime;
-    private boolean brightnessSaved;
-    private float savedScreenBrightness;
 
     public BlackoutModeController(Activity activity, Runnable exitRequester) {
         this.activity = activity;
@@ -101,14 +98,11 @@ public final class BlackoutModeController {
         if (active || activity.isFinishing()) {
             return;
         }
-        Window window = activity.getWindow();
-        if (window == null) {
+        View content = activity.findViewById(android.R.id.content);
+        if (!(content instanceof ViewGroup)) {
             return;
         }
-        View decorView = window.getDecorView();
-        if (!(decorView instanceof ViewGroup)) {
-            return;
-        }
+        ViewGroup contentGroup = (ViewGroup) content;
 
         if (overlayView == null) {
             overlayView = new View(activity);
@@ -118,22 +112,15 @@ public final class BlackoutModeController {
             overlayView.setFocusableInTouchMode(false);
             overlayView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
-
-        ViewGroup decorGroup = (ViewGroup) decorView;
         if (overlayView.getParent() instanceof ViewGroup) {
             ((ViewGroup) overlayView.getParent()).removeView(overlayView);
         }
-        decorGroup.addView(overlayView, new FrameLayout.LayoutParams(
+        // Bottom-most content child: covers SurfaceView video and every non-control layer
+        // below the custom key/joystick views, which stay visible on top of the black frame.
+        contentGroup.addView(overlayView, 0, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
-        overlayView.bringToFront();
         overlayView.setVisibility(View.VISIBLE);
-
-        // Dim the window as far as possible so an LCD backlight does not glow through the
-        // black frame. Touch input is unaffected by window brightness.
-        savedScreenBrightness = window.getAttributes().screenBrightness;
-        brightnessSaved = true;
-        applyWindowBrightness(BLACKOUT_WINDOW_BRIGHTNESS);
 
         active = true;
         gestureHijacked = false;
@@ -159,7 +146,6 @@ public final class BlackoutModeController {
                 ((ViewGroup) overlayView.getParent()).removeView(overlayView);
             }
         }
-        restoreSavedBrightness();
         if (wasActive) {
             LimeLog.info("Blackout mode: exited");
         }
@@ -218,7 +204,7 @@ public final class BlackoutModeController {
             if (endOfGesture) {
                 gestureHijacked = false;
                 cancelHoldTimer();
-                // A short three-finger tap peeks at the live video and key layout.
+                // A short three-finger tap peeks at the live video for a few seconds.
                 if (action == MotionEvent.ACTION_UP && active
                         && ev.getEventTime() - gestureStartEventTime <= PEEK_TAP_MAX_MS) {
                     startPeek();
@@ -294,11 +280,8 @@ public final class BlackoutModeController {
         if (overlayView != null) {
             overlayView.setVisibility(View.INVISIBLE);
         }
-        if (brightnessSaved) {
-            applyWindowBrightness(savedScreenBrightness);
-        }
         handler.postDelayed(endPeekRunnable, PEEK_DURATION_MS);
-        LimeLog.info("Blackout mode: layout peek shown");
+        LimeLog.info("Blackout mode: video peek shown");
     }
 
     private void endPeek() {
@@ -313,10 +296,7 @@ public final class BlackoutModeController {
         if (overlayView != null) {
             overlayView.setVisibility(View.VISIBLE);
         }
-        if (brightnessSaved) {
-            applyWindowBrightness(BLACKOUT_WINDOW_BRIGHTNESS);
-        }
-        LimeLog.info("Blackout mode: layout peek hidden");
+        LimeLog.info("Blackout mode: video peek hidden");
     }
 
     private void scheduleHoldTimer() {
@@ -351,29 +331,5 @@ public final class BlackoutModeController {
         finally {
             cancel.recycle();
         }
-    }
-
-    private void applyWindowBrightness(float brightness) {
-        Window window = activity.getWindow();
-        if (window == null) {
-            return;
-        }
-        try {
-            WindowManager.LayoutParams params = window.getAttributes();
-            params.screenBrightness = brightness;
-            window.setAttributes(params);
-        }
-        catch (RuntimeException e) {
-            LimeLog.warning("Blackout mode: failed to update window brightness: "
-                    + e.getMessage());
-        }
-    }
-
-    private void restoreSavedBrightness() {
-        if (!brightnessSaved) {
-            return;
-        }
-        brightnessSaved = false;
-        applyWindowBrightness(savedScreenBrightness);
     }
 }

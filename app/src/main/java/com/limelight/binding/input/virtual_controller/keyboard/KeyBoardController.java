@@ -764,6 +764,13 @@ public class KeyBoardController {
             if (Game.instance == null) {
                 return;
             }
+            // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
+            // Keep in-app shortcuts (IME, keyboard layout toggles, floating ball...) from
+            // lighting up or changing hidden UI while blackout mode is active.
+            if (Game.instance.isBlackoutModeActive()) {
+                return;
+            }
+            // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
             int value= Integer.parseInt(keys[4]);
             switch (value){
                 case 7://0 软键盘
