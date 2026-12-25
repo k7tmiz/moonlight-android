@@ -60,12 +60,12 @@ public class AboutActivity extends BaseActivity implements View.OnClickListener 
         }
 
         if (v.getId() == R.id.iv_help){
-            UpdateChecker.openUrl(this,"https://www.axixi.top/help.html");
+            UpdateChecker.openUrl(this,"https://github.com/k7tmiz/moonlight-android/blob/master/README.md");
             return;
         }
 
         if(v.getId() == R.id.iv_res){
-            UpdateChecker.openUrl(this,"https://pan.quark.cn/s/9a334d831290");
+            UpdateChecker.openUrl(this,"https://github.com/k7tmiz/moonlight-android");
             return;
         }
 
@@ -74,37 +74,14 @@ public class AboutActivity extends BaseActivity implements View.OnClickListener 
             return;
         }
 
-        if (v.getId() == R.id.iv_douyin) {
-            UpdateChecker.openUrl(this,"https://v.douyin.com/zm9GLKUfBW8/");
-            return;
-        }
-
-        if (v.getId() == R.id.iv_xhs) {
-            UpdateChecker.openUrl(this,"https://www.xiaohongshu.com/user/profile/5d21be61000000001600b878");
-            return;
-        }
-
-        if (v.getId() == R.id.iv_bili) {
-            UpdateChecker.openUrl(this,"https://space.bilibili.com/16893379");
-            return;
-        }
-
         if (v.getId() == R.id.iv_github) {
-            UpdateChecker.openUrl(this,"https://github.com/Axixi2233/moonlight-android/releases");
-            return;
-        }
-
-        if (v.getId() == R.id.lv_other_app) {
-            UpdateChecker.openUrl(this,"https://www.axixi.top/");
+            UpdateChecker.openUrl(this,"https://github.com/k7tmiz/moonlight-android");
             return;
         }
 
         if (v.getId() == R.id.lv_credits) {
-            startActivity(new Intent(this, CreditsActivity.class));
-        }
-
-        if (v.getId() == R.id.lv_starcore) {
-            UpdateChecker.openUrl(this,"https://www.axixi.top/products/starcore");
+            UpdateChecker.openUrl(this,"https://github.com/k7tmiz/moonlight-android");
+            return;
         }
 
     }

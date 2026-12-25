@@ -1,23 +1,31 @@
-# 月光·阿西西
+# 月光·k7tmiz
 
-基于 [Moonlight Android](https://github.com/moonlight-stream/moonlight-android) 持续开发的安卓游戏串流客户端，将电脑上的游戏和桌面串流到手机、平板等 Android 设备。在 Moonlight 的基础上，重新设计界面，并扩展触控操作、手柄支持、画面显示与性能信息。
+基于 [月光·阿西西](https://github.com/Axixi2233/moonlight-android) 与 [Moonlight Android](https://github.com/moonlight-stream/moonlight-android) 的个人改版安卓游戏串流客户端，把电脑上的游戏和桌面串流到手机、平板等 Android 设备，并在此基础上加入了黑屏盲操等自己的改动。
 
-## 下载与相关版本
+## 下载
 
-| 项目 | 下载入口 |
+| 项目 | 入口 |
 | --- | --- |
-| 月光·阿西西 Android 版 | [GitHub Releases](https://github.com/Axixi2233/moonlight-android/releases) · [项目网盘（夸克）](https://pan.quark.cn/s/9a334d831290) |
-| Sunshine·阿西西（电脑串流服务端） | [GitHub Releases](https://github.com/Axixi2233/Sunshine/releases) |
-| StarCore 星核（macOS串流服务端） | [项目网盘（夸克）](https://pan.quark.cn/s/9a334d831290) |
-| iOS 版 · StarLight | [App Store](https://apps.apple.com/us/app/starlight-pc-streaming/id6761065654) |
-| tvOS 版 · StarLight | [App Store](https://apps.apple.com/us/app/星光-阿西西-tv版/id6792559600) |
-| 鸿蒙版 · 月光·阿西西 | [华为应用市场](https://appgallery.huawei.com/app/detail?id=cn.axi.moonlight.hw) |
+| 月光·k7tmiz Android 版 | [GitHub Releases](https://github.com/k7tmiz/moonlight-android/releases) |
 
-在电脑上安装并配置 Sunshine·阿西西、StarCore 星核（macOS）或其他兼容服务端，在客户端添加电脑、完成配对，即可选择游戏或桌面开始串流。
+Releases 里的 APK 由 GitHub Actions 自动构建：`master` 每次推送会更新滚动版本，带 `v*` 标签的提交会生成正式版本。调试包（`com.limelight.debug`）单独签名，可与原版共存；测试版包含的功能以实际构建为准。
 
-以下功能介绍对应本仓库的 Android 版，其他平台以各自版本为准。
+电脑端安装任意兼容的服务端（[Sunshine](https://github.com/LizardByte/Sunshine) 及其改版、[Sunshine·阿西西](https://github.com/Axixi2233/Sunshine)、StarCore 星核等）即可，**不需要对服务端做任何修改**；本仓库的改动全部在客户端，黑屏模式也只依赖既有的键盘 / 鼠标 / 手柄输入通道。
 
-## 主要功能
+## 本仓库的新增内容
+
+- **黑屏模式（黑屏盲操）**：串流中把手机画面与界面全部隐藏为纯黑，手机亮度降到最低；凭自定义虚拟按键、摇杆盲操电脑，电脑屏幕照常显示游戏。
+  - 入口：串流中打开「游戏菜单 → 黑屏模式」。
+  - 盲按自定义按键或摇杆会轻震 15ms 确认命中；点在空白黑区不会误触发触控板。
+  - **三指轻点**：透视 3 秒，临时显示实时画面与键位布局来确认位置；再点一次延长 3 秒。
+  - **三指长按 1.2 秒** 或 **返回键 / ESC**：退出黑屏。
+  - 黑屏时虚拟鼠标和画面缩放输入被抑制，悬浮球临时隐藏，游戏菜单不可弹出，避免盲区或误触。
+- 应用名、关于页、检查更新与反馈入口改为本项目自己的地址。
+- GitHub Actions 自动构建并发布 APK。
+
+详细设计见 [dev/extensions/EXT-BLACKOUT-MODE.md](dev/extensions/EXT-BLACKOUT-MODE.md)。
+
+## 继承自上游的主要功能
 
 ### 串流与界面
 
@@ -41,7 +49,6 @@ HDR、外接显示和手柄高级反馈的可用性取决于设备、系统与�
 - 多种鼠标与触控模式：普通鼠标、多点触控、触控板、本地鼠标及禁用触屏操作。
 - 多手势触控板支持左右键、双指滚动、缩放和边缘移动，可调整触控区域与灵敏度。
 - 提供虚拟鼠标、手柄键鼠模式、自定义快捷指令，以及可移动、空闲自动隐藏的 DS 触控板。
-- 黑屏模式：串流中把手机画面与界面全部隐藏为纯黑，凭自定义虚拟按键/摇杆盲操电脑（电脑屏幕照常显示）；三指轻点可透视画面与键位 3 秒确认位置，三指长按或返回键退出，按到按键时有轻震反馈。
 - 内置全键盘、数字键盘和组合键模式，支持切换手机软键盘及竖屏快捷键栏。
 
 ### 手柄、震动与音频
@@ -49,7 +56,6 @@ HDR、外接显示和手柄高级反馈的可用性取决于设备、系统与�
 - 支持 USB、蓝牙及内置手柄，扩展适配 DualShock 4、DualSense、Switch Pro 等 USB 手柄驱动。
 - 支持兼容设备的震动、陀螺仪与 DualSense 自适应扳机等反馈。
 - 音频震动可调整输出目标、强度与人声过滤，也可选择使用设备自身的震动马达。
-- 集成全新改版的阿西西手柄测试组件，支持按键、摇杆、震动、陀螺仪及音频震动等测试。
 - 支持麦克风上行，可在游戏菜单中快捷开关。
 
 ### 性能信息与诊断
@@ -59,49 +65,50 @@ HDR、外接显示和手柄高级反馈的可用性取决于设备、系统与�
 - HDR 串流时可查看系统 HDR 峰值亮度、HDR/SDR 比例和主机 HDR 母版峰值，具体项目以系统和主机提供的信息为准。
 - 支持串流日志采集，便于反馈连接、解码和外设问题。
 
-## 界面预览
-
-| 首页 · 主机卡片 | 首页 · 主机列表 |
-| --- | --- |
-| ![主机卡片与设备状态](store-assets/pic_1.png) | ![主机列表与连接状态](store-assets/pic_2.png) |
-
-| 串流游戏菜单 | 虚拟全键盘 |
-| --- | --- |
-| ![串流中的功能与操作菜单](store-assets/pic_4.jpg) | ![虚拟全键盘与精简性能信息](store-assets/pic_5.jpg) |
-
-### 完整性能信息
-
-查看 HDR 亮度、HDR/SDR 比例、实时帧率、码率、延迟与外设状态。
-
-![完整性能信息与 HDR 显示参数](store-assets/pic_3.jpg)
+> 仓库中没有 `private/` 下的可选私有模块（Kishi 触觉、3D AI、Vulkan 帧生成），构建时会自动跳过，对应功能不会出现在本仓库的构建产物中。
 
 ## 构建
 
-使用 Android Studio 打开项目，通过 SDK Manager 安装 Android SDK 34 和 NDK `27.0.12077973`。Gradle 使用项目自带 Wrapper，并配置兼容的 JDK（本地验证使用 JDK 21）。
+### GitHub Actions
 
-初始化子模块：
+`.github/workflows/android-build.yml` 会在每次 push（以及手动 `workflow_dispatch`）时：
+
+1. 检出代码与子模块（`moonlight-common-c`）；
+2. 安装 JDK 21、Android SDK 34、NDK `27.0.12077973`；
+3. 执行 `./gradlew -PincludeKishiHaptics=false -PincludeStereo3dAi=false -PincludeVulkanFrameGen=false :app:assembleNonRootDebug`；
+4. 上传 APK artifact，并在 `master` / 手动触发时更新 GitHub Releases 中的最新 APK。
+
+### 本地构建
+
+使用 Android Studio 打开项目，安装 Android SDK 34 和 NDK `27.0.12077973`，JDK 21。初始化子模块后：
 
 ```shell
 git submodule update --init --recursive
+./gradlew -PincludeKishiHaptics=false -PincludeStereo3dAi=false -PincludeVulkanFrameGen=false :app:assembleNonRootDebug
 ```
 
-由 Android Studio 配置 SDK 路径，或在本地 `local.properties` 中设置 `sdk.dir`。构建不包含可选私有模块的非 Root 调试版：
+APK 输出到 `app/build/outputs/apk/nonRoot/debug/`。
+
+## 与上游同步
+
+本仓库是 [月光·阿西西](https://github.com/Axixi2233/moonlight-android) 的 fork，不会向上游提交 PR；但会定期合并上游更新并保留自己的修改：
 
 ```shell
-./gradlew -PincludeKishiHaptics=false -PincludeStereo3dAi=false :app:assembleNonRootDebug
+git fetch upstream
+git checkout master
+git merge upstream/master
 ```
 
-Windows PowerShell 使用 `./gradlew.bat` 执行相同参数。APK 输出到 `app/build/outputs/apk/nonRoot/debug/`。可选私有模块未包含时，对应的专用触觉反馈或 AI 3D 能力不随构建提供。
+- `upstream` 指向 `Axixi2233/moonlight-android`，`origin` 指向本仓库。
+- 本仓库的改动用 `EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE]` 标记块隔离，合并冲突时可按标记定位；改名、关于页等品牌改动单独成提交。
 
-## 交流与贡献
+## 问题反馈
 
-欢迎通过 [Issues](https://github.com/Axixi2233/moonlight-android/issues) 反馈问题，或提交 PR 分享功能与改进。反馈串流问题时，请附上设备型号、系统版本、服务端版本、串流设置及相关日志。
-
-喜欢数码和游戏，也欢迎关注：[B 站](https://space.bilibili.com/16893379) · [YouTube](https://www.youtube.com/@AxixiTV)。
+请在本仓库的 [Issues](https://github.com/k7tmiz/moonlight-android/issues) 反馈问题，并附上设备型号、系统版本、服务端版本、串流设置及相关日志。
 
 ## 致谢与许可证
 
-感谢 [Moonlight Android](https://github.com/moonlight-stream/moonlight-android)、[Sunshine](https://github.com/LizardByte/Sunshine) 及相关开源项目，感谢所有参与贡献与测试的朋友。
+本项目基于 [Moonlight Android](https://github.com/moonlight-stream/moonlight-android)、[月光·阿西西](https://github.com/Axixi2233/moonlight-android) 修改，遵循 GPL-3.0 许可证，原项目版权归原作者所有。
 
 Moonlight 原作者包括 [Cameron Gutman](https://github.com/cgutman)、[Diego Waxemberg](https://github.com/dwaxemberg)、[Aaron Neyer](https://github.com/Aaronneyer) 和 [Andrew Hennessy](https://github.com/yetanothername)。
 

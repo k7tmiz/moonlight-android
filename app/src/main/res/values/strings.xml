@@ -426,10 +426,9 @@
     <string name="pacing_smoothness">Prefer smoothest video (may significantly increase latency)</string>
 
 
-    <string name="keyboard_service_label">月光·阿西西物理键盘</string>
+    <string name="keyboard_service_label">月光·k7tmiz物理键盘</string>
     <string name="accessibility_description_text">此功能仅用于外接实体键盘时，某些系统存在特定的键盘快捷键，此情况会影响串流过程中，无法将相关按键指令传输给目标PC。
-        \n\n月光·阿西西不会观察您输入的文本，也不会收集您的密码、信用卡号或任何其他信息。
-        \n\n请关注：B站-阿西西的日常</string>
+        \n\n月光·k7tmiz不会观察您输入的文本，也不会收集您的密码、信用卡号或任何其他信息。</string>
 
     <!-- In Game menu -->
     <string name="game_menu_toggle_keyboard">弹出软键盘</string>
@@ -491,7 +490,7 @@
         ipv4：192.168.1.123\n
         ipv6：[fd00:6868:6868:0:fd6:e0ea:84d9:70ea]:47989
     </string>
-    <string name="about_get_res"><u>网盘资源</u></string>
+    <string name="about_get_res"><u>GitHub 仓库</u></string>
     <string name="about_update_tx"><u>检测更新</u></string>
     <string name="about_version_history"><u>版本日志</u></string>
     <string name="about_help"><u>使用帮助</u></string>

@@ -41,6 +41,7 @@
             android:contentDescription="@string/home_action_support"
             android:src="@drawable/ic_axi_coffee"
             android:focusable="true"
+            android:visibility="gone"
             android:layout_marginEnd="10dp"
             android:layout_width="@dimen/home_header_action_size"
             android:layout_height="@dimen/home_header_action_size"
@@ -203,7 +204,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="鸣谢"
+                        android:text="开源致谢"
                         android:textStyle="bold"
                         android:textColor="@android:color/white"
                         android:textSize="13sp"/>
@@ -211,7 +212,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="感谢每一位支持与陪伴的朋友"
+                        android:text="基于月光·阿西西与 Moonlight Android 修改 · GPL-3.0"
                         android:textColor="@android:color/white"
                         android:textSize="10sp"/>
 
@@ -229,6 +230,7 @@
                 android:background="@drawable/axi_gameplay_gamepad_item_bg"
                 android:orientation="horizontal"
                 android:padding="12dp"
+                android:visibility="gone"
                 android:onClick="onClick"
                 android:gravity="center_vertical"
                 android:layout_width="match_parent"
@@ -257,7 +259,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="适用于 Windows、macOS 和 Android 的串流主机。搭配月光／星光·阿西西，可使用麦克风回传、USB/IP 外设共享、远程游玩、文件传输和剪贴板同步等扩展功能。具体功能因主机平台和版本而异。"
+                        android:text="适用于 Windows、macOS 和 Android 的串流主机。"
                         android:textColor="@android:color/white"
                         android:textSize="10sp"/>
 
@@ -274,6 +276,7 @@
                 android:background="@drawable/axi_gameplay_gamepad_item_bg"
                 android:orientation="horizontal"
                 android:padding="12dp"
+                android:visibility="gone"
                 android:onClick="onClick"
                 android:gravity="center_vertical"
                 android:layout_width="match_parent"
@@ -314,7 +317,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="在这里找到开发者"
+                android:text="项目仓库"
                 android:textStyle="bold"
                 android:layout_gravity="center_horizontal"
                 android:layout_marginTop="20dp"
@@ -333,6 +336,7 @@
                     android:onClick="onClick"
                     android:id="@+id/iv_bili"
                     android:src="@mipmap/axi_gameplay_icon_bili"
+                    android:visibility="gone"
                     android:layout_width="25dp"
                     android:layout_height="25dp"/>
 
@@ -343,6 +347,7 @@
                     android:layout_width="25dp"
                     android:layout_marginLeft="15dp"
                     android:layout_marginRight="15dp"
+                    android:visibility="gone"
                     android:layout_height="25dp"/>
 
                 <ImageView
@@ -350,6 +355,7 @@
                     android:id="@+id/iv_douyin"
                     android:layout_marginRight="15dp"
                     android:src="@mipmap/axi_gameplay_icon_douyin"
+                    android:visibility="gone"
                     android:layout_width="26dp"
                     android:layout_height="26dp"/>
 

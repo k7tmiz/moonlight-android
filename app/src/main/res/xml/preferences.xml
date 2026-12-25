@@ -527,7 +527,7 @@
             android:defaultValue="false"/>
     </PreferenceCategory>
 
-    <PreferenceCategory android:title="阿西西的日常设置"
+    <PreferenceCategory android:title="k7tmiz 的日常设置"
         android:key="category_axixi_settings">
 
         <EditTextPreference

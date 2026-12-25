@@ -1,0 +1,18 @@
+{
+  "data": {
+    "latest": {
+      "code": 100,
+      "versionName": "26.12.25",
+      "desc": "月光·k7tmiz 首个版本\n\n- 基于月光·阿西西 26.12.20（Moonlight Android）\n- 新增黑屏模式（黑屏盲操）：纯黑屏幕下用自定义虚拟按键/摇杆盲操电脑\n- 三指轻点透视画面与键位 3 秒，三指长按 1.2 秒或返回键退出黑屏\n- 盲按命中按键/摇杆时轻震反馈\n- 应用名、关于页、检查更新与下载链接改为本项目",
+      "github": "https://github.com/k7tmiz/moonlight-android/releases"
+    },
+    "history": [
+      {
+        "code": 100,
+        "versionName": "26.12.25",
+        "desc": "月光·k7tmiz 首个版本\n\n- 基于月光·阿西西 26.12.20（Moonlight Android）\n- 新增黑屏模式（黑屏盲操）：纯黑屏幕下用自定义虚拟按键/摇杆盲操电脑\n- 三指轻点透视画面与键位 3 秒，三指长按 1.2 秒或返回键退出黑屏\n- 盲按命中按键/摇杆时轻震反馈\n- 应用名、关于页、检查更新与下载链接改为本项目",
+        "github": "https://github.com/k7tmiz/moonlight-android/releases"
+      }
+    ]
+  }
+}
