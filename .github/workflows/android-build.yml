@@ -69,9 +69,9 @@ jobs:
           TITLE="最新构建（master）"
           NOTES=$(printf '自动构建自 `%s`\n\n- 提交：%s\n- 构建时间：%s UTC\n- 文件：`moonlight-k7tmiz-debug.apk`（非 Root 调试包，包名 `com.limelight.debug`）\n' "$GITHUB_SHA" "$GITHUB_SHA" "$(date -u '+%Y-%m-%d %H:%M')")
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --prerelease
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --latest
           else
-            gh release create "$TAG" --title "$TITLE" --notes "$NOTES" --prerelease --target "$GITHUB_SHA"
+            gh release create "$TAG" --title "$TITLE" --notes "$NOTES" --latest --target "$GITHUB_SHA"
           fi
           gh release upload "$TAG" dist/moonlight-k7tmiz-debug.apk --clobber
 
