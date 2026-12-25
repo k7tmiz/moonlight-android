@@ -739,10 +739,21 @@ public class KeyBoardController {
             Game.instance.keyboardEvent(keyEvent.getAction() == KeyEvent.ACTION_DOWN,
                     (short) keyEvent.getKeyCode());
         }
-        if (prefConfig.enableKeyboardVibrate && vibrator.hasVibrator()&&keyEvent.getSource()!=2) {
+        // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
+        if (prefConfig.enableKeyboardVibrate && vibrator.hasVibrator() && keyEvent.getSource()!=2
+                && !isBlackoutModeVibrationHandledExternally()) {
             vibrator.vibrate(10);
         }
+        // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
     }
+
+    // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
+    // In blackout mode a single hit-feedback vibration per touch-down is emitted by Game
+    // (covering keys, combos and joysticks alike), so the per-event 10ms buzz here is skipped.
+    private boolean isBlackoutModeVibrationHandledExternally() {
+        return Game.instance != null && Game.instance.isBlackoutModeActive();
+    }
+    // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
 
     public void sendMouseMove(int x,int y){
         if (Game.instance == null || !Game.instance.connected) {
@@ -752,7 +763,8 @@ public class KeyBoardController {
     }
 
     public void sendAssembleKey(String codes,int action){
-        if (prefConfig.enableKeyboardVibrate && vibrator.hasVibrator()) {
+        if (prefConfig.enableKeyboardVibrate && vibrator.hasVibrator()
+                && !isBlackoutModeVibrationHandledExternally()) {
             vibrator.vibrate(10);
         }
         String[] keys=codes.split(",");
@@ -847,7 +859,8 @@ public class KeyBoardController {
         handler.removeCallbacks(delayedRetransmitRunnable);
 
         sendControllerInputContextInternal();
-        if (prefConfig.enableKeyboardVibrate && vibrator.hasVibrator()) {
+        if (prefConfig.enableKeyboardVibrate && vibrator.hasVibrator()
+                && !isBlackoutModeVibrationHandledExternally()) {
             //摇杆不震动
             if(inputContext.inputMap!=0||inputContext.leftTrigger!=0x00||inputContext.rightTrigger!=0x00) {
                 vibrator.vibrate(10);

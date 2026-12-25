@@ -24,16 +24,20 @@
   opened and in-app “AXIX” macro shortcuts that would toggle hidden UI are swallowed while blackout is active.
   Leaving the stream state (connection failure/termination) automatically exits blackout so failure UI becomes
   visible again.
-- Hidden gestures:
+- Hidden gestures (only engaged when the gesture starts on empty black space and no pointer lands on a
+  custom control view, so stick + multi-button play never triggers or cancels them):
   - Three-finger tap (≤ 500 ms): video peek for 3 seconds. The black layer is hidden so the live video can be
     checked while the key layout stays visible; a second three-finger tap extends the peek.
   - Three-finger long press (1.2 s): exit blackout mode.
   - Back / Escape: exit blackout mode.
-  - When the third finger lands, all events of that gesture are swallowed and in-flight touches on the controls
-    underneath are cancelled, so the peek/exit gesture cannot leave keys or sticks stuck down.
-- Hit feedback: when a blind tap lands on a `keyBoardVirtualControllerElement` (button, pad or joystick), the
-  device vibrates briefly so the user can confirm the press hit the intended control.
+  - When the third finger lands on empty space, all events of that gesture are swallowed and in-flight touches
+    on the controls underneath are cancelled, so the peek/exit gesture cannot leave keys or sticks stuck down.
+- Hit feedback: follows the existing 「按键震动」 toggle (`PreferenceConfiguration.enableKeyboardVibrate`,
+  default off). When it is on, a blind tap landing on a `keyBoardVirtualControllerElement` (button, pad or
+  joystick) vibrates briefly (15 ms) and the per-event 10 ms vibrations inside `KeyBoardController` are skipped
+  while blackout is active, so each hit gives exactly one vibration; when the toggle is off nothing vibrates.
 - Upstream isolation: the controller owns the black layer, peek video layer, gesture state machine and hit
-  feedback. `Game` only forwards touch dispatch, hides/restores non-control overlays, suppresses stream/virtual
-  mouse/zoom input and exposes the toggle state; `GameMenuFragment` only adds the menu button handler;
-  `KeyBoardController` only swallows in-app macro shortcuts during blackout.
+  feedback. `Game` only forwards touch dispatch and control hit-testing, hides/restores non-control overlays,
+  suppresses stream/virtual mouse/zoom input and exposes the toggle state; `GameMenuFragment` only adds the
+  menu button handler; `KeyBoardController` only swallows in-app macro shortcuts and per-event 10 ms
+  vibrations while blackout is active.

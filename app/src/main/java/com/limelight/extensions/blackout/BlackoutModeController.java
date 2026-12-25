@@ -26,7 +26,9 @@ import com.limelight.LimeLog;
  * render behind the window and are covered by it, while the custom virtual key/joystick views
  * (later siblings in the same container) remain drawn and interactive above it.</p>
  *
- * <p>Hidden touch gestures while blackout mode is active:</p>
+ * <p>Hidden touch gestures while blackout mode is active (they only engage when the gesture
+ * starts on empty black space, outside any virtual key/joystick, so multi-finger control
+ * play such as stick + two buttons never triggers them):</p>
  * <ul>
  *   <li><b>Three-finger tap</b>: video peek. The black layer is hidden for a few seconds so
  *   the live streamed picture can be checked, then the screen returns to black with the keys
@@ -34,12 +36,17 @@ import com.limelight.LimeLog;
  *   <li><b>Three-finger long press</b> (1.2 s): leave blackout mode.</li>
  * </ul>
  *
- * <p>Once the third finger lands, every event of that gesture is swallowed and in-flight
- * touches on the controls underneath are cancelled, so the exit/peek gesture cannot leave
- * keys or sticks stuck down. Physical Back / Escape also leaves blackout mode through the
- * host activity.</p>
+ * <p>Once the third finger lands on empty space, every event of that gesture is swallowed and
+ * in-flight touches on the controls underneath are cancelled, so the exit/peek gesture cannot
+ * leave keys or sticks stuck down. Physical Back / Escape also leaves blackout mode through
+ * the host activity.</p>
  */
 public final class BlackoutModeController {
+    /** Hit test supplied by the host activity to tell whether a pointer lands on a control. */
+    public interface ControlHitTester {
+        boolean isControlHitAt(MotionEvent ev, int pointerIndex);
+    }
+
     private static final long EXIT_HOLD_MS = 1200L;
     private static final long PEEK_TAP_MAX_MS = 500L;
     private static final long PEEK_DURATION_MS = 3000L;
@@ -47,6 +54,7 @@ public final class BlackoutModeController {
     private static final long HIT_FEEDBACK_MS = 15L;
 
     private final Activity activity;
+    private final ControlHitTester hitTester;
     private final Runnable exitRequester;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -83,10 +91,13 @@ public final class BlackoutModeController {
     private boolean swallowUntilUp;
     private boolean holdTimerScheduled;
     private boolean peekActive;
+    private boolean gestureStartedOnControl;
     private long gestureStartEventTime;
 
-    public BlackoutModeController(Activity activity, Runnable exitRequester) {
+    public BlackoutModeController(Activity activity, ControlHitTester hitTester,
+                                  Runnable exitRequester) {
         this.activity = activity;
+        this.hitTester = hitTester;
         this.exitRequester = exitRequester;
     }
 
@@ -175,9 +186,11 @@ public final class BlackoutModeController {
                 ? pointerCount - 1 : pointerCount;
 
         if (action == MotionEvent.ACTION_DOWN) {
-            // A new gesture begins: drop leftovers from the previous one.
+            // A new gesture begins: drop leftovers from the previous one and remember whether
+            // the first finger landed on a virtual control (those gestures are never hijacked).
             swallowUntilUp = false;
             gestureHijacked = false;
+            gestureStartedOnControl = hitTester != null && hitTester.isControlHitAt(ev, 0);
             cancelHoldTimer();
         }
 
@@ -223,9 +236,11 @@ public final class BlackoutModeController {
             return true;
         }
 
-        if (pointerCount >= EXIT_MIN_FINGERS) {
-            // The third finger landed: this gesture now belongs to the peek/exit detector.
-            // Cancel whatever the earlier fingers pressed and swallow every event.
+        if (pointerCount >= EXIT_MIN_FINGERS && !gestureStartedOnControl
+                && !anyPointerOnControl(ev)) {
+            // Three or more fingers on empty black space: this gesture now belongs to the
+            // peek/exit detector. Gestures that start on (or land on) virtual keys/joysticks
+            // are left alone so multi-finger control play keeps working normally.
             gestureHijacked = true;
             gestureStartEventTime = ev.getEventTime();
             cancelUnderlyingTouches(ev);
@@ -233,6 +248,18 @@ public final class BlackoutModeController {
             return true;
         }
 
+        return false;
+    }
+
+    private boolean anyPointerOnControl(MotionEvent ev) {
+        if (hitTester == null) {
+            return false;
+        }
+        for (int i = 0; i < ev.getPointerCount(); i++) {
+            if (hitTester.isControlHitAt(ev, i)) {
+                return true;
+            }
+        }
         return false;
     }
 

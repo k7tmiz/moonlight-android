@@ -5750,7 +5750,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
     private BlackoutModeController getBlackoutModeController() {
         if (blackoutModeController == null) {
-            blackoutModeController = new BlackoutModeController(this, this::exitBlackoutMode);
+            blackoutModeController = new BlackoutModeController(this, this::isBlackoutControlHit, this::exitBlackoutMode);
         }
         return blackoutModeController;
     }
@@ -5803,7 +5803,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             floatingViewWasVisibleForBlackout = true;
             floatingView.setVisibility(View.GONE);
         }
-        Toast.makeText(this, "黑屏模式已开启：按键常显，三指轻点看画面，三指长按或返回键退出", Toast.LENGTH_LONG).show();
+        Toast.makeText(this, "黑屏模式已开启：三指在空白处轻点看画面，长按或返回键退出", Toast.LENGTH_LONG).show();
         logSessionInfo("INPUT", "黑屏模式开启");
     }
 
@@ -5856,7 +5856,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     private void performBlackoutHitFeedback(MotionEvent ev) {
-        if (!(rootView instanceof ViewGroup)) {
+        // Respect the existing "按键震动" toggle (game menu → 虚拟手柄与虚拟按键). When it is
+        // off, blackout mode stays completely silent; when it is on, the controller's own
+        // 10ms key vibrations are suppressed in blackout and this single feedback covers all
+        // controls including joysticks.
+        if (prefConfig == null || !prefConfig.enableKeyboardVibrate) {
             return;
         }
         int action = ev.getActionMasked();
@@ -5870,9 +5874,18 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (ev.getToolType(index) != MotionEvent.TOOL_TYPE_FINGER) {
             return;
         }
+        if (isBlackoutControlHit(ev, index)) {
+            blackoutModeController.performHitFeedback();
+        }
+    }
+
+    private boolean isBlackoutControlHit(MotionEvent ev, int pointerIndex) {
+        if (!(rootView instanceof ViewGroup)) {
+            return false;
+        }
         // Pointer screen coordinates without API 29's getRawX(int): raw + in-window offset.
-        float rawX = ev.getRawX() + (ev.getX(index) - ev.getX(0));
-        float rawY = ev.getRawY() + (ev.getY(index) - ev.getY(0));
+        float rawX = ev.getRawX() + (ev.getX(pointerIndex) - ev.getX(0));
+        float rawY = ev.getRawY() + (ev.getY(pointerIndex) - ev.getY(0));
         ViewGroup root = (ViewGroup) rootView;
         int[] location = new int[2];
         for (int i = root.getChildCount() - 1; i >= 0; i--) {
@@ -5884,10 +5897,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             child.getLocationOnScreen(location);
             if (rawX >= location[0] && rawX < location[0] + child.getWidth()
                     && rawY >= location[1] && rawY < location[1] + child.getHeight()) {
-                blackoutModeController.performHitFeedback();
-                return;
+                return true;
             }
         }
+        return false;
     }
     // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
 
