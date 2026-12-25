@@ -137,6 +137,10 @@ jobs:
             -Pk7tmizKeyPassword="$K7_KEYSTORE_PASSWORD" \
             :app:assembleNonRootDebug --stacktrace
 
+      - name: Run unit tests
+        run: |
+          ./gradlew -PincludeKishiHaptics=false -PincludeStereo3dAi=false -PincludeVulkanFrameGen=false :app:testNonRootDebugUnitTest --stacktrace
+
       - name: Prepare APK
         run: |
           mkdir -p dist

@@ -74,11 +74,12 @@ HDR、外接显示和手柄高级反馈的可用性取决于设备、系统与�
 
 `.github/workflows/android-build.yml` 会在每次 push（以及手动 `workflow_dispatch`）时：
 
-1. 检出代码与子模块（`moonlight-common-c`）；
-2. 安装 JDK 21、Android SDK 34、NDK `27.0.12077973`；
+1. 校验版本号与更新日志（`build.gradle` / `update.json` / `CHANGELOG.md` 三处一致；推送到 `master` 必须递增版本号与 `versionCode`；`v*` 标签必须等于 `v<versionName>`）；
+2. 检出代码与子模块（`moonlight-common-c`），安装 JDK 21、Android SDK 34、NDK `27.0.12077973`，解码仓库 Secrets 里的固定签名密钥；
 3. 执行 `./gradlew -PincludeKishiHaptics=false -PincludeStereo3dAi=false -PincludeVulkanFrameGen=false :app:assembleNonRootDebug`；
-4. 上传 APK artifact，并在 `master` / 手动触发时更新 GitHub Releases 中的最新 APK；
-5. 用仓库 Secrets 里的固定签名密钥（`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`）签名并校验证书指纹，同一密钥签出的 APK 可以直接覆盖安装、无需卸载。
+4. 运行全部单元测试 `:app:testNonRootDebugUnitTest`（包含黑屏模式手势状态机与遮罩层级的回归测试）；
+5. 校验证书指纹（仓库 Secrets 里的固定签名：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`），上传 APK artifact；
+6. 在 `master` / 手动触发时把 `update.json` 的更新日志写进最新 Release 并上传 APK；推 `v*` 标签生成对应正式 Release。
 
 > 本地构建如果没有传入 `-Pk7tmizKeystoreFile=…` 等签名参数，会回退到 Android 默认调试签名，仅用于自己调试；正式安装包以 Releases 里的为准。
 
@@ -89,9 +90,10 @@ HDR、外接显示和手柄高级反馈的可用性取决于设备、系统与�
 ```shell
 git submodule update --init --recursive
 ./gradlew -PincludeKishiHaptics=false -PincludeStereo3dAi=false -PincludeVulkanFrameGen=false :app:assembleNonRootDebug
+./gradlew -PincludeKishiHaptics=false -PincludeStereo3dAi=false -PincludeVulkanFrameGen=false :app:testNonRootDebugUnitTest
 ```
 
-APK 输出到 `app/build/outputs/apk/nonRoot/debug/`。
+APK 输出到 `app/build/outputs/apk/nonRoot/debug/`；单元测试（含黑屏模式的纯逻辑回归测试）通过 `:app:testNonRootDebugUnitTest` 运行。
 
 ## 版本号规则
 

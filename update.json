@@ -1,12 +1,18 @@
 {
   "data": {
     "latest": {
-      "code": 26122507,
-      "versionName": "26.12.20-k.7",
-      "desc": "月光·k7tmiz 26.12.20-k.7（基于原版 26.12.20）\n\n- 修复黑屏模式黑底盖不住游戏画面的问题：黑层改为插在视频层（SurfaceView 打洞层）之上、自定义按键/摇杆层之下，视频被遮住且按键始终显示在最上层\n- 全键盘（自定义全键盘布局）也算作按键控制区：多指同时按全键盘按键不再触发三指手势，盲按全键盘按键同样有震动反馈（跟随「按键震动」开关）\n- 串流结束/失败自动退出黑屏改为统一在主线程处理，避免跨线程状态不同步\n- CI：v* 标签发布时校验 tag 名必须等于 v<versionName>",
+      "code": 26122508,
+      "versionName": "26.12.20-k.8",
+      "desc": "月光·k7tmiz 26.12.20-k.8（基于原版 26.12.20）\n\n- 修复带着按键编辑模式（移动/缩放/禁用面板）进入黑屏时，编辑面板留在黑层之上且按键变成拖动的问题：进入黑屏前自动把虚拟手柄/虚拟按键切回正常模式\n- 修复黑屏模式下切到后台再回来按键全部消失的问题（onStop 会隐藏控制器且原本不会恢复；黑屏期间跳过这次隐藏）\n- 三指手势判定抽成纯逻辑状态机 BlackoutGestureStateMachine、黑层插入位置抽成 BlackoutLayerPlacement，并补充 JUnit 回归测试（多指操作优先、轻点/长按边界、取消、退出后吞事件、图层顺序）\n- CI 新增「Run unit tests」步骤，构建前运行 :app:testNonRootDebugUnitTest 全部单元测试\n- 其余同 k.7：黑层位于视频层之上/按键层之下、全键盘纳入控制区、串流断开自动退出黑屏、固定签名、版本号与更新日志校验",
       "github": "https://github.com/k7tmiz/moonlight-android/releases"
     },
     "history": [
+      {
+        "code": 26122508,
+        "versionName": "26.12.20-k.8",
+        "desc": "月光·k7tmiz 26.12.20-k.8（基于原版 26.12.20）\n\n- 修复带着按键编辑模式（移动/缩放/禁用面板）进入黑屏时，编辑面板留在黑层之上且按键变成拖动的问题：进入黑屏前自动把虚拟手柄/虚拟按键切回正常模式\n- 修复黑屏模式下切到后台再回来按键全部消失的问题（onStop 会隐藏控制器且原本不会恢复；黑屏期间跳过这次隐藏）\n- 三指手势判定抽成纯逻辑状态机 BlackoutGestureStateMachine、黑层插入位置抽成 BlackoutLayerPlacement，并补充 JUnit 回归测试（多指操作优先、轻点/长按边界、取消、退出后吞事件、图层顺序）\n- CI 新增「Run unit tests」步骤，构建前运行 :app:testNonRootDebugUnitTest 全部单元测试\n- 其余同 k.7：黑层位于视频层之上/按键层之下、全键盘纳入控制区、串流断开自动退出黑屏、固定签名、版本号与更新日志校验",
+        "github": "https://github.com/k7tmiz/moonlight-android/releases"
+      },
       {
         "code": 26122507,
         "versionName": "26.12.20-k.7",

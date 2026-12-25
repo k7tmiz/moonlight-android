@@ -24,8 +24,8 @@ import com.limelight.LimeLog;
  * phone becomes a plain controller pad whose keys can always be seen. The black layer is
  * inserted into the activity content view directly above the video/punch-hole layers
  * (SurfaceView punches a hole in everything drawn before it, so the layer must come after the
- * video views) and directly below the control layers (virtual key/joystick elements and the
- * full-keyboard view), which therefore stay drawn and interactive above the black frame.</p>
+ * video views) and directly below the lowest control layer (virtual key/joystick elements and
+ * the full-keyboard view), which therefore stay drawn and interactive above the black frame.</p>
  *
  * <p>Hidden touch gestures while blackout mode is active (they only engage when the gesture
  * starts on empty black space, outside any virtual key/joystick, so multi-finger control
@@ -40,7 +40,9 @@ import com.limelight.LimeLog;
  * <p>Once the third finger lands on empty space, every event of that gesture is swallowed and
  * in-flight touches on the controls underneath are cancelled, so the exit/peek gesture cannot
  * leave keys or sticks stuck down. Physical Back / Escape also leaves blackout mode through
- * the host activity.</p>
+ * the host activity. The gesture decisions live in {@link BlackoutGestureStateMachine} and
+ * the layer placement in {@link BlackoutLayerPlacement}, both pure classes covered by unit
+ * tests; this class is only the Android glue (views, timers, vibration).</p>
  */
 public final class BlackoutModeController {
     /** Host callbacks supplied by the Game activity. */
@@ -52,27 +54,22 @@ public final class BlackoutModeController {
         boolean isControlLayer(View child);
     }
 
-    private static final long EXIT_HOLD_MS = 1200L;
-    private static final long PEEK_TAP_MAX_MS = 500L;
     private static final long PEEK_DURATION_MS = 3000L;
-    private static final int EXIT_MIN_FINGERS = 3;
     private static final long HIT_FEEDBACK_MS = 15L;
 
     private final Activity activity;
     private final Host host;
     private final Runnable exitRequester;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final BlackoutGestureStateMachine gestureMachine;
 
     private final Runnable holdExitRunnable = new Runnable() {
         @Override
         public void run() {
-            holdTimerScheduled = false;
-            if (!active || !gestureHijacked) {
+            if (!gestureMachine.onHoldTimerFired()) {
                 return;
             }
             LimeLog.info("Blackout mode: exit gesture completed");
-            gestureHijacked = false;
-            swallowUntilUp = true;
             if (exitRequester != null) {
                 exitRequester.run();
             }
@@ -91,26 +88,39 @@ public final class BlackoutModeController {
 
     private View overlayView;
     private Vibrator vibrator;
-    private boolean active;
-    private boolean gestureHijacked;
-    private boolean swallowUntilUp;
-    private boolean holdTimerScheduled;
     private boolean peekActive;
-    private boolean gestureStartedOnControl;
-    private long gestureStartEventTime;
 
     public BlackoutModeController(Activity activity, Host host, Runnable exitRequester) {
         this.activity = activity;
         this.host = host;
         this.exitRequester = exitRequester;
+        this.gestureMachine = new BlackoutGestureStateMachine(
+                new BlackoutGestureStateMachine.Listener() {
+                    @Override
+                    public void onScheduleHoldTimer() {
+                        handler.removeCallbacks(holdExitRunnable);
+                        handler.postDelayed(holdExitRunnable,
+                                BlackoutGestureStateMachine.EXIT_HOLD_MS);
+                    }
+
+                    @Override
+                    public void onCancelHoldTimer() {
+                        handler.removeCallbacks(holdExitRunnable);
+                    }
+
+                    @Override
+                    public void onPeekRequested() {
+                        startPeek();
+                    }
+                });
     }
 
     public boolean isActive() {
-        return active;
+        return gestureMachine.isActive();
     }
 
     public void enter() {
-        if (active || activity.isFinishing()) {
+        if (isActive() || activity.isFinishing()) {
             return;
         }
         View content = activity.findViewById(android.R.id.content);
@@ -140,23 +150,17 @@ public final class BlackoutModeController {
                 FrameLayout.LayoutParams.MATCH_PARENT));
         overlayView.setVisibility(View.VISIBLE);
 
-        active = true;
-        gestureHijacked = false;
-        swallowUntilUp = false;
+        gestureMachine.setActive(true);
         peekActive = false;
         handler.removeCallbacks(endPeekRunnable);
-        cancelHoldTimer();
         LimeLog.info("Blackout mode: entered");
     }
 
     public void exit() {
-        cancelHoldTimer();
         handler.removeCallbacks(endPeekRunnable);
-        if (!active && overlayView == null) {
-            return;
-        }
-        boolean wasActive = active;
-        active = false;
+        boolean wasActive = isActive();
+        // Keep any in-flight hijacked/swallowed gesture swallowing until fingers lift.
+        gestureMachine.setActive(false);
         peekActive = false;
         if (overlayView != null) {
             overlayView.setVisibility(View.VISIBLE);
@@ -171,10 +175,8 @@ public final class BlackoutModeController {
 
     public void destroy() {
         handler.removeCallbacksAndMessages(null);
-        holdTimerScheduled = false;
+        gestureMachine.reset();
         exit();
-        gestureHijacked = false;
-        swallowUntilUp = false;
         overlayView = null;
         vibrator = null;
     }
@@ -187,107 +189,32 @@ public final class BlackoutModeController {
     public boolean shouldSwallowTouchEvent(MotionEvent ev) {
         final int action = ev.getActionMasked();
         final int pointerCount = ev.getPointerCount();
-        final boolean endOfGesture = action == MotionEvent.ACTION_UP
-                || action == MotionEvent.ACTION_CANCEL;
-        final int remainingPointers = action == MotionEvent.ACTION_POINTER_UP
-                ? pointerCount - 1 : pointerCount;
-
+        boolean startedOnControl = false;
         if (action == MotionEvent.ACTION_DOWN) {
-            // A new gesture begins: drop leftovers from the previous one and remember whether
-            // the first finger landed on a virtual control (those gestures are never hijacked).
-            swallowUntilUp = false;
-            gestureHijacked = false;
-            gestureStartedOnControl = host != null && host.isControlHitAt(ev, 0);
-            cancelHoldTimer();
+            startedOnControl = host != null && host.isControlHitAt(ev, 0);
         }
-
-        if (!active) {
-            if (gestureHijacked || swallowUntilUp) {
-                if (endOfGesture) {
-                    gestureHijacked = false;
-                    swallowUntilUp = false;
-                    cancelHoldTimer();
-                }
-                return true;
-            }
-            return false;
+        boolean anyPointerOnControl = false;
+        if (gestureMachine.isActive() && !gestureMachine.isHijacked()
+                && !gestureMachine.isSwallowUntilUp()
+                && !gestureMachine.isGestureStartedOnControl()
+                && action != MotionEvent.ACTION_DOWN
+                && pointerCount >= BlackoutGestureStateMachine.EXIT_MIN_FINGERS) {
+            anyPointerOnControl = anyPointerOnControl(ev);
         }
-
-        if (swallowUntilUp) {
-            if (endOfGesture) {
-                swallowUntilUp = false;
-            }
-            return true;
-        }
-
-        if (gestureHijacked) {
-            if (endOfGesture) {
-                gestureHijacked = false;
-                cancelHoldTimer();
-                // A short three-finger tap peeks at the live video for a few seconds.
-                if (action == MotionEvent.ACTION_UP && active
-                        && ev.getEventTime() - gestureStartEventTime <= PEEK_TAP_MAX_MS) {
-                    startPeek();
-                }
-            }
-            else if (remainingPointers >= EXIT_MIN_FINGERS) {
-                // Still holding enough fingers (covers a fourth finger lifting, or a finger
-                // being put back after a short dip).
-                scheduleHoldTimer();
-            }
-            else {
-                // Dropped below the finger count before the hold completed. Keep swallowing
-                // the rest of the gesture, but invalidate the long-press exit.
-                cancelHoldTimer();
-            }
-            return true;
-        }
-
-        if (pointerCount >= EXIT_MIN_FINGERS && !gestureStartedOnControl
-                && !anyPointerOnControl(ev)) {
-            // Three or more fingers on empty black space: this gesture now belongs to the
-            // peek/exit detector. Gestures that start on (or land on) virtual keys/joysticks
-            // are left alone so multi-finger control play keeps working normally.
-            gestureHijacked = true;
-            gestureStartEventTime = ev.getEventTime();
+        boolean wasHijacked = gestureMachine.isHijacked();
+        boolean swallow = gestureMachine.onTouchEvent(action, pointerCount, ev.getEventTime(),
+                startedOnControl, anyPointerOnControl);
+        if (!wasHijacked && gestureMachine.isHijacked()) {
+            // The third finger landed on empty space: cancel whatever the earlier fingers
+            // touched so no control stays pressed while the gesture is swallowed.
             cancelUnderlyingTouches(ev);
-            scheduleHoldTimer();
-            return true;
         }
-
-        return false;
-    }
-
-    private boolean anyPointerOnControl(MotionEvent ev) {
-        if (host == null) {
-            return false;
-        }
-        for (int i = 0; i < ev.getPointerCount(); i++) {
-            if (host.isControlHitAt(ev, i)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private int findBlackLayerInsertIndex(ViewGroup contentGroup) {
-        if (host == null) {
-            return contentGroup.getChildCount();
-        }
-        int insertIndex = contentGroup.getChildCount();
-        for (int i = 0; i < contentGroup.getChildCount(); i++) {
-            View child = contentGroup.getChildAt(i);
-            if (child != overlayView && host.isControlLayer(child)) {
-                insertIndex = i;
-                break;
-            }
-        }
-        return insertIndex;
+        return swallow;
     }
 
     /** Light vibration confirming that a blind tap landed on a virtual key or joystick. */
     public void performHitFeedback() {
-        if (!active) {
+        if (!isActive()) {
             return;
         }
         try {
@@ -315,8 +242,33 @@ public final class BlackoutModeController {
         vibrator.vibrate(durationMs);
     }
 
+    private boolean anyPointerOnControl(MotionEvent ev) {
+        if (host == null) {
+            return false;
+        }
+        for (int i = 0; i < ev.getPointerCount(); i++) {
+            if (host.isControlHitAt(ev, i)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private int findBlackLayerInsertIndex(ViewGroup contentGroup) {
+        if (host == null) {
+            return contentGroup.getChildCount();
+        }
+        int childCount = contentGroup.getChildCount();
+        boolean[] isControlLayer = new boolean[childCount];
+        for (int i = 0; i < childCount; i++) {
+            View child = contentGroup.getChildAt(i);
+            isControlLayer[i] = child != overlayView && host.isControlLayer(child);
+        }
+        return BlackoutLayerPlacement.findInsertIndex(isControlLayer);
+    }
+
     private void startPeek() {
-        if (!active) {
+        if (!isActive()) {
             return;
         }
         if (peekActive) {
@@ -339,29 +291,13 @@ public final class BlackoutModeController {
             return;
         }
         peekActive = false;
-        if (!active) {
+        if (!isActive()) {
             return;
         }
         if (overlayView != null) {
             overlayView.setVisibility(View.VISIBLE);
         }
         LimeLog.info("Blackout mode: video peek hidden");
-    }
-
-    private void scheduleHoldTimer() {
-        if (holdTimerScheduled) {
-            return;
-        }
-        holdTimerScheduled = true;
-        handler.postDelayed(holdExitRunnable, EXIT_HOLD_MS);
-    }
-
-    private void cancelHoldTimer() {
-        if (!holdTimerScheduled) {
-            return;
-        }
-        holdTimerScheduled = false;
-        handler.removeCallbacks(holdExitRunnable);
     }
 
     private void cancelUnderlyingTouches(MotionEvent ev) {

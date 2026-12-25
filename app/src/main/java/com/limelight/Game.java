@@ -1761,6 +1761,14 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // Hide on-screen overlays in PiP mode
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             if (isInPictureInPictureMode()) {
+                // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
+                // PiP is a video-watching mode (and its branch below hides/reset the on-screen
+                // controllers), so leave blackout first instead of shrinking to a black window
+                // without keys.
+                if (isBlackoutModeActive()) {
+                    exitBlackoutMode();
+                }
+                // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
                 isHidingOverlays = true;
                 updateDsTouchpadVisibility();
 
@@ -2512,16 +2520,24 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
         Dialog.closeDialogs();
 
-        if (virtualController != null) {
-            virtualController.hide();
-        }
-        if (keyBoardController != null) {
-            keyBoardController.hide();
-        }
+        // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
+        // While blackout mode is active keep the (always visible) control layers intact: the
+        // stopped window hides them anyway, and onStop's hide() resets controller state that
+        // nothing restores on return, which would leave a black screen with no keys after a
+        // trip to the background.
+        if (!isBlackoutModeActive()) {
+            if (virtualController != null) {
+                virtualController.hide();
+            }
+            if (keyBoardController != null) {
+                keyBoardController.hide();
+            }
 
-        if(keyBoardLayoutController!=null){
-            keyBoardLayoutController.hide();
+            if(keyBoardLayoutController!=null){
+                keyBoardLayoutController.hide();
+            }
         }
+        // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
 
         if (dialogGameMenu != null && !fileTransferExternalActivity) {
             android.app.Fragment transferPanel = getFragmentManager()
@@ -5794,6 +5810,23 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                             Context.INPUT_METHOD_SERVICE);
             if (imm != null) {
                 imm.hideSoftInputFromWindow(getWindow().getDecorView().getWindowToken(), 0);
+            }
+        }
+        // Leave any controller edit mode (move/resize/disable panels) before blacking out:
+        // those panel views are added after the key elements and would otherwise stay visible
+        // and clickable above the black layer, and buttons would drag instead of sending input.
+        if (virtualController != null) {
+            KeyBoardController.ControllerMode mode = virtualController.getControllerMode();
+            if (mode != KeyBoardController.ControllerMode.NONE
+                    && mode != KeyBoardController.ControllerMode.Active) {
+                virtualController.switchMode(KeyBoardController.ControllerMode.Active);
+            }
+        }
+        if (keyBoardController != null) {
+            KeyBoardController.ControllerMode mode = keyBoardController.getControllerMode();
+            if (mode != KeyBoardController.ControllerMode.NONE
+                    && mode != KeyBoardController.ControllerMode.Active) {
+                keyBoardController.switchMode(KeyBoardController.ControllerMode.Active);
             }
         }
         cancelTouchesForBlackout();
