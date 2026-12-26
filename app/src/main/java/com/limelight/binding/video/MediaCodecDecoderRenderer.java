@@ -86,6 +86,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     private String glRenderer;
     private volatile boolean foreground = true;
     private volatile boolean resumeNeedsIdr;
+    // Set before connecting: receive the stream without creating a decoder.
+    private boolean discardVideo;
     private PerfOverlayListener perfListener;
     private volatile FirstFrameListener firstFrameListener;
     private final AtomicBoolean firstFrameReported = new AtomicBoolean(false);
@@ -647,6 +649,11 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         }
     }
 
+    /** Must be called before the connection starts. */
+    public void setDiscardVideo(boolean discard) {
+        discardVideo = discard;
+    }
+
     public void setFirstFrameListener(FirstFrameListener listener) {
         this.firstFrameListener = listener;
     }
@@ -659,6 +666,10 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         if (frameTiming != null) {
             frameTiming.onRelease(SystemClock.uptimeMillis());
         }
+        reportFirstFrame();
+    }
+
+    private void reportFirstFrame() {
         if (!firstFrameReported.compareAndSet(false, true)) {
             return;
         }
@@ -817,6 +828,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         this.videoFormat = format;
         this.refreshRate = redrawRate;
 
+        if (discardVideo) {
+            return 0;
+        }
         return initializeDecoder(false);
     }
 
@@ -1399,6 +1413,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
     @Override
     public void start() {
+        if (discardVideo) {
+            return;
+        }
         startRendererThread();
         startChoreographerThread();
     }
@@ -1453,6 +1470,10 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             }
         }
 
+        if (rendererThread == null) {
+            return;
+        }
+
         // Wait for the renderer thread to shut down
         try {
             rendererThread.join();
@@ -1468,6 +1489,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
     @Override
     public void cleanup() {
+        if (videoDecoder == null) {
+            return;
+        }
         videoDecoder.release();
     }
 
@@ -1569,6 +1593,12 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                                 long receiveTimeMs, long enqueueTimeMs) {
         if (stopping) {
             // Don't bother if we're stopping
+            return MoonBridge.DR_OK;
+        }
+
+        if (discardVideo) {
+            // The connection is usable as soon as the host captures the screen.
+            reportFirstFrame();
             return MoonBridge.DR_OK;
         }
 

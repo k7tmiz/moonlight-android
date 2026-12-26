@@ -34,8 +34,9 @@ import com.limelight.ui.AppDialog;
  * puts its surface above the video surfaces but still behind the window), painted solid black
  * through its SurfaceHolder. The window then keeps its normal transparent punch-hole where the
  * video/black SurfaceViews sit, while the control views (drawn after the black SurfaceView)
- * remain visible in the window layer above it. Video decoding/rendering is never paused; it
- * simply keeps running behind the black surface, so leaving blackout or peeking is instant.</p>
+ * remain visible in the window layer above it. In ordinary streams the video keeps running
+ * behind the black surface, so leaving blackout or peeking is instant. Phone gamepad mode has
+ * no picture to uncover and reconnects instead, see {@link GamepadVideoMode}.</p>
  *
  * <p>Back opens the peek/exit menu. This controller never intercepts touches.</p>
  */
@@ -45,9 +46,12 @@ public final class BlackoutModeController {
 
         /** @return true for content children that must stay visible above the black layer. */
         boolean isControlLayer(View child);
+
+        /** @return true if the host reconnects to show the picture instead of uncovering it. */
+        boolean peekByReconnecting();
     }
 
-    private static final long PEEK_DURATION_MS = 3000L;
+    public static final long PEEK_DURATION_MS = 3000L;
     private static final long HIT_FEEDBACK_MS = 15L;
 
     private final Activity activity;
@@ -252,7 +256,7 @@ public final class BlackoutModeController {
     }
 
     private void startPeek() {
-        if (!isActive()) {
+        if (!isActive() || host.peekByReconnecting()) {
             return;
         }
         handler.removeCallbacks(endPeekRunnable);

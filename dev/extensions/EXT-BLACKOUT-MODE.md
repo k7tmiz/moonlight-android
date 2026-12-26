@@ -5,9 +5,18 @@
 「显示 → 视频参数 → 手机手柄（Sunshine）」在建立连接前生效。普通串流仍可在游戏菜单手动开启黑屏，此时只切换手机显示，不重新协商电脑显示模式。
 
 - 手柄模式仅修改 Game 会话里的偏好副本。画面使用系统直出，分辨率、帧率和码率沿用用户设置。手机默认静音，电脑播放声音。原来的按键布局、摇杆、触控及鼠标模式继续生效。
-- NvConnection 在启动或恢复前检查 Sunshine 标识。NvHTTP 两条路径共用 HTTP 请求参数，mode 取自 HostDisplayMode，customScreenMode=0，useVdd=0。RTSP 的手机画面宽高、帧率和码率独立传入 MoonBridge。退出黑屏不会重连或切换电脑显示模式。
+- NvConnection 在启动或恢复前检查 Sunshine 标识。NvHTTP 两条路径共用 HTTP 请求参数，mode 取自 HostDisplayMode，customScreenMode=0，useVdd=0。RTSP 的手机画面宽高、帧率和码率独立传入 MoonBridge。退出黑屏或透视会重连手机画面，每次仍请求同一个电脑显示模式。
 - HostDisplayMode 优先使用「电脑显示模式」中填写的值，留空时通过 display-devices 读取主屏。读取不到就停止连接，不猜测。杂鱼版 d1bf615 没有这个接口。该版本仅在 resume 时把零值 mode 当作保持现状，launch 会按 0×0 处理，因此不能用零值代替。
 - 电脑端以实际设置为准。[杂鱼版显示配置](https://github.com/AlkaidLab/foundation-sunshine/blob/d1bf61510a20169f012deb1d8035ab9fe952696e/src/display_device/parsed_config.h#L25-L80)把拓扑、分辨率、刷新率分开处理。[RTSP 协商](https://github.com/AlkaidLab/foundation-sunshine/blob/d1bf61510a20169f012deb1d8035ab9fe952696e/src/rtsp.cpp#L1937-L1947)读取手机预览参数。想完全保留原显示设置，可按 README 配置主机。HDR 有独立开关。
+
+## 只传操作的黑屏
+
+GamepadVideoMode 决定手柄模式下手机接收的画面，保存在 Game 的 Intent 中。CONTROL 是默认值，请求长边 640、10 FPS、500 Kbps 的画面，MediaCodecDecoderRenderer 的 discardVideo 让它不创建解码器并丢弃所有帧。PEEK 和 FULL 使用用户设置的画质。
+
+- 不能改成完全没有视频的 control-only 会话。杂鱼版 d1bf615 和 v2026.1226 都只在采集线程中发布 touch_port，input.cpp 的 client_to_touchport 没有它就会丢弃触控和绝对鼠标输入。
+- 极小画面与用户设置的画面比例相同，prefConfig 保留用户设置，因此布局和触控换算在各模式间一致。HostPictureMap 使用实际请求的尺寸。
+- 切换时先停止旧连接，再用 recreate() 重建页面并恢复会话，复用后台回连的状态和重试。透视从首帧显示后计 3 秒，10 秒内没有首帧也会切回。切换途中离开应用，会等回到前台再重建。
+- CONTROL 没有画面，因此不自动进入画中画。远程串流的隧道不能随页面重建，gamepadVideo 为 null，沿用普通黑屏。
 
 ## 黑层与输入
 
