@@ -153,6 +153,15 @@ public abstract class keyBoardVirtualControllerElement extends View {
     }
 
     @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        boolean handled = super.dispatchTouchEvent(event);
+        if (handled && isNomal() && getContext() instanceof Game) {
+            ((Game) getContext()).onMappedTouch(event);
+        }
+        return handled;
+    }
+
+    @Override
     public boolean onTouchEvent(MotionEvent event) {
         // Ignore secondary touches on controls
         //

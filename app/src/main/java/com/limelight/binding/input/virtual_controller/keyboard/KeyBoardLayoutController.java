@@ -71,6 +71,9 @@ public class KeyBoardLayoutController {
         View.OnTouchListener touchListener = new View.OnTouchListener() {
             @Override
             public boolean onTouch(View v, MotionEvent event) {
+                if (context instanceof Game) {
+                    ((Game) context).onMappedTouch(event);
+                }
                 switch (event.getAction()) {
                     case MotionEvent.ACTION_DOWN:
                         // 处理按下事件

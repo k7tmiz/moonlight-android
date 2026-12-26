@@ -1,0 +1,4 @@
+<resources>
+    <string name="title_sunshine_gamepad">手机手柄（Sunshine）</string>
+    <string name="summary_sunshine_gamepad">仅适用于 2560×1600、240 Hz 主屏。连接时请求此模式，声音留在电脑，手机自动黑屏并保留按键。按返回键可透视。预览为 1024×640、30 FPS、2 Mbps。主机可覆盖显示设置。</string>
+</resources>

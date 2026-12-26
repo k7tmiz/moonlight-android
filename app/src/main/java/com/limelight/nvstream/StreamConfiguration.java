@@ -14,6 +14,9 @@ public class StreamConfiguration {
     private NvApp app;
     private int width, height;
     private int refreshRate;
+    // HTTP launch/resume describes the PC panel. RTSP uses the independent preview dimensions.
+    public static final String GAMEPAD_DISPLAY_MODE = "2560x1600x240";
+    private boolean sunshineGamepad;
     private int launchRefreshRate;
     private int clientRefreshRateX100;
     private int bitrate;
@@ -57,6 +60,11 @@ public class StreamConfiguration {
         
         public StreamConfiguration.Builder setRefreshRate(int refreshRate) {
             config.refreshRate = refreshRate;
+            return this;
+        }
+
+        public StreamConfiguration.Builder setSunshineGamepad(boolean enabled) {
+            config.sunshineGamepad = enabled;
             return this;
         }
 
@@ -196,6 +204,10 @@ public class StreamConfiguration {
     
     public int getRefreshRate() {
         return refreshRate;
+    }
+
+    public boolean isSunshineGamepad() {
+        return sunshineGamepad;
     }
 
     public int getLaunchRefreshRate() {

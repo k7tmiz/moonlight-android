@@ -79,8 +79,6 @@ public class KeyBoardController {
         NONE
     }
 
-    private static final boolean _PRINT_DEBUG_INFORMATION = false;
-
     private final ControllerHandler controllerHandler;
 
     ControllerInputContext inputContext = new ControllerInputContext();
@@ -122,6 +120,8 @@ public class KeyBoardController {
     private SeekBar sb_zoom_w;
     private SeekBar sb_zoom_h;
     private TextView tx_margin;
+    private CheckBox cb_point_drag;
+    private HostPointPicker hostPointPicker;
 
     private int currentIndex=-1;
 
@@ -162,6 +162,10 @@ public class KeyBoardController {
         tx_zoom_w=lv_left_view.findViewById(R.id.tx_zoom_w);
         tx_zoom_h=lv_left_view.findViewById(R.id.tx_zoom_h);
         tx_margin=lv_left_view.findViewById(R.id.tx_margin);
+        cb_point_drag=lv_left_view.findViewById(R.id.cb_point_drag);
+        lv_left_view.findViewById(R.id.tx_host_point).setOnClickListener(v -> pickHostPoint());
+        cb_point_drag.setOnCheckedChangeListener((buttonView, isChecked) ->
+                beanList.get(currentIndex).setPointDrag(isChecked));
 
         iv_game_virtual_pad.setOnClickListener(v -> {
             if(lv_right_view.getVisibility()==View.GONE){
@@ -265,8 +269,9 @@ public class KeyBoardController {
                 txZoom.setText("缩放比例："+progress+"%");
                 beanList.get(currentIndex).setZoom(progress);
                 switch (beanList.get(currentIndex).getBtnType()){
-                    case 1://1鼠标 2触控板 3摇杆 4普通按钮 5十字键
+                    case 1://1鼠标 2触控板 3摇杆 4普通按钮 5十字键 6点位
                     case 4:
+                    case 6:
                         beanList.get(currentIndex).setWidth((int) (buttonWidth*progress*0.01));
                         beanList.get(currentIndex).setHeight((int) (buttonHeight*progress*0.01));
                         break;
@@ -365,7 +370,8 @@ public class KeyBoardController {
         bean.setmTop(h/2);
         switch(bean.getBtnType()){
             case 1:
-            case 4://鼠标&普通按钮
+            case 6:
+            case 4://鼠标&普通按钮&点位
                 bean.setWidth(buttonWidth);
                 bean.setHeight(buttonHeight);
                 break;
@@ -384,6 +390,39 @@ public class KeyBoardController {
         }
         beanList.add(bean);
         updateItem();
+        if(bean.getBtnType()==6){
+            updateItem(beanList.size()-1);
+            pickHostPoint();
+        }
+    }
+
+    private void pickHostPoint(){
+        if(currentIndex<0||!(context instanceof Game)){
+            return;
+        }
+        closeHostPointPicker();
+        GameMenuQuickBean bean=beanList.get(currentIndex);
+        hostPointPicker=new HostPointPicker(context,(Game) context,bean.getPointX(),bean.getPointY(),
+                new HostPointPicker.Listener() {
+                    @Override
+                    public void onPicked(float x, float y) {
+                        bean.setPoint(x,y);
+                    }
+
+                    @Override
+                    public void onClosed() {
+                        closeHostPointPicker();
+                    }
+                });
+        frame_layout.addView(hostPointPicker,new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void closeHostPointPicker(){
+        if(hostPointPicker!=null){
+            frame_layout.removeView(hostPointPicker);
+            hostPointPicker=null;
+        }
     }
 
 
@@ -472,6 +511,10 @@ public class KeyBoardController {
                 element=KeyBoardControllerConfigurationLoader.createDigitalButton(bean.getId(),bean.getCodes(),bean.getBtnType(),1,bean.getName(),-1,bean.isSwitchMode(),this,context);
             }
         }
+        //电脑画面点位
+        if(bean.getBtnType()==6){
+            element=new HostPointButton(this,bean,context);
+        }
         //鼠标
         if(bean.getBtnType()==1){
             element=KeyBoardControllerConfigurationLoader.createDigitalButton(bean.getId(),bean.getCode(),bean.getBtnType(),1,bean.getName(),-1,bean.isSwitchMode(),this,context);
@@ -542,6 +585,9 @@ public class KeyBoardController {
         if(lastView!=null){
             lastView.invalidate();
         }
+        boolean hostPoint=beanList.get(index).getBtnType()==6;
+        lv_left_view.findViewById(R.id.lv_host_point).setVisibility(hostPoint?View.VISIBLE:View.GONE);
+        cb_point_drag.setChecked(beanList.get(index).isPointDrag());
         txName.setText("当前按钮："+beanList.get(index).getName());
         txDesc.setText("键值："+beanList.get(index).getDesc());
         tx_margin.setText("坐标："+beanList.get(index).getmLeft()+"，"+beanList.get(index).getmTop());
@@ -601,6 +647,7 @@ public class KeyBoardController {
 
     public void switchMode(ControllerMode currentMode){
         this.currentMode=currentMode;
+        closeHostPointPicker();
         String message="";
         switch (currentMode){
             case Active:
@@ -635,6 +682,7 @@ public class KeyBoardController {
             element.setVisibility(View.GONE);
         }
         isShow=false;
+        closeHostPointPicker();
         lv_left_view.setVisibility(View.GONE);
         buttonConfigure.setVisibility(View.GONE);
         this.currentMode = ControllerMode.NONE;
@@ -658,6 +706,7 @@ public class KeyBoardController {
     }
 
     public void removeElements() {
+        closeHostPointPicker();
         for (keyBoardVirtualControllerElement element : elements) {
             frame_layout.removeView(element);
         }
@@ -683,12 +732,6 @@ public class KeyBoardController {
 
     public List<keyBoardVirtualControllerElement> getElements() {
         return elements;
-    }
-
-    private static final void _DBG(String text) {
-        if (_PRINT_DEBUG_INFORMATION) {
-            LimeLog.info("VirtualController: " + text);
-        }
     }
 
     public void initView(){
@@ -832,16 +875,7 @@ public class KeyBoardController {
     }
 
     private void sendControllerInputContextInternal() {
-        _DBG("INPUT_MAP + " + inputContext.inputMap);
-        _DBG("LEFT_TRIGGER " + inputContext.leftTrigger);
-        _DBG("RIGHT_TRIGGER " + inputContext.rightTrigger);
-        _DBG("LEFT STICK X: " + inputContext.leftStickX + " Y: " + inputContext.leftStickY);
-        _DBG("RIGHT STICK X: " + inputContext.rightStickX + " Y: " + inputContext.rightStickY);
-
-        LimeLog.info("axi->gamepad:"+inputContext.inputMap);
         if (controllerHandler != null) {
-            LimeLog.info("axi->gamepad:end");
-
             controllerHandler.reportOscState(
                     inputContext.inputMap,
                     inputContext.leftStickX,

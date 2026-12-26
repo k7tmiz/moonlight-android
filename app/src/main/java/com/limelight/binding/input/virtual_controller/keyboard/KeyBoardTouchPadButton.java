@@ -300,7 +300,9 @@ public class KeyBoardTouchPadButton extends keyBoardVirtualControllerElement {
                 }
 //                LimeLog.info("touchPadSensitivity"+preferenceConfiguration.touchPadSensitivity);
 //                LimeLog.info("onElementTouchEvent:" + deltaX + "," + deltaY);
-                onMoveCallback((int) (deltaX*0.01f*preferenceConfiguration.touchPadSensitivity), (int) (deltaY*0.01f*preferenceConfiguration.touchPadYSensitity));
+                // Apply the percentage before dividing so 100% preserves integer movement.
+                onMoveCallback(deltaX * preferenceConfiguration.touchPadSensitivity / 100,
+                        deltaY * preferenceConfiguration.touchPadYSensitity / 100);
                 if (deltaX != 0) {
                     lastTouchX = (int) event.getX();
                 }
@@ -313,7 +315,7 @@ public class KeyBoardTouchPadButton extends keyBoardVirtualControllerElement {
             case MotionEvent.ACTION_CANCEL:
             case MotionEvent.ACTION_UP: {
                 setPressed(false);
-                if (event.getEventTime() - originalTouchTime <= 200) {
+                if (action == MotionEvent.ACTION_UP && event.getEventTime() - originalTouchTime <= 200) {
                     onClickCallback();
                 }
                 onReleaseCallback();

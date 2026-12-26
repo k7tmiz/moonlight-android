@@ -192,6 +192,7 @@ public class GameKeyboardUpdateFragment extends BaseGameMenuDialog implements Vi
             lv_digitpad_2.getChildAt(i).setOnTouchListener(touchListener);
         }
 
+        beanList.add(GameMenuQuickBean.hostPoint());
         beanList.add(new GameMenuQuickBean("鼠标·左键",1,"常规模式",1,false));
         beanList.add(new GameMenuQuickBean("鼠标·左键",1,"锁定模式",1,true));
         beanList.add(new GameMenuQuickBean("鼠标·右键",3,"常规模式",1,false));

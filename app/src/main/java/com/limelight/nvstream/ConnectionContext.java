@@ -11,6 +11,7 @@ public class ConnectionContext {
     public ComputerDetails.AddressTuple serverAddress;
     public int httpsPort;
     public boolean isNvidiaServerSoftware;
+    public volatile String gamepadDisplayId;
     public volatile HostPlatform hostPlatform = HostPlatform.UNKNOWN;
     public volatile String starCoreVersion;
     public volatile int starCoreTouchFeedbackVersion;

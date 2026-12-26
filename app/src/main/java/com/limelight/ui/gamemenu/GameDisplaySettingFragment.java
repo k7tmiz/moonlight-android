@@ -146,7 +146,9 @@ public class GameDisplaySettingFragment extends BaseGameMenuDialog {
 
         btn_game_audio_mute.setOnCheckedChangeListener((buttonView, isChecked) -> {
             prefConfig.audioMute=isChecked;
-            setSetting("ax_audio_mute",isChecked);
+            if (!prefConfig.sunshineGamepad) {
+                setSetting("ax_audio_mute", isChecked);
+            }
         });
         btn_keep_video_zoom.setOnCheckedChangeListener((buttonView, isChecked) -> {
             prefConfig.keepVideoZoomOnDisable = isChecked;

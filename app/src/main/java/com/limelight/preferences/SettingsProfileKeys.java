@@ -112,6 +112,7 @@ final class SettingsProfileKeys {
         "list_audio_haptics_output_target",
         "list_audio_haptics_voice_filter",
         "list_fps",
+        PreferenceConfiguration.SUNSHINE_GAMEPAD,
         "list_fsr_target",
         "list_gamepad_emulation",
         "list_languages",

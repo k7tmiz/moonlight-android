@@ -59,6 +59,7 @@ import org.xmlpull.v1.XmlPullParserFactory;
 
 import com.limelight.BuildConfig;
 import com.limelight.LimeLog;
+import com.limelight.nvstream.StreamConfiguration;
 import com.limelight.nvstream.ConnectionContext;
 import com.limelight.nvstream.http.PairingManager.PairState;
 import com.limelight.nvstream.jni.MoonBridge;
@@ -575,6 +576,11 @@ public class NvHTTP {
         }
     }
 
+    public static boolean hasSunshineVersion(String serverInfo) throws XmlPullParserException, IOException {
+        String version = getXmlString(serverInfo, "SunshineVersion", false);
+        return version != null && !version.trim().isEmpty();
+    }
+
     public String getServerVersion(String serverInfo) throws XmlPullParserException, IOException {
         // appversion is present in all supported GFE versions
         return getXmlString(serverInfo, "appversion", true);
@@ -872,14 +878,33 @@ public class NvHTTP {
         return bytes;
     }
     
-    public boolean launchApp(ConnectionContext context, String verb, int appId, boolean enableHdr) throws IOException, XmlPullParserException {
-        // Using an FPS value over 60 causes SOPS to default to 720p60,
-        // so force it to 0 to ensure the correct resolution is set. We
-        // used to use 60 here but that locked the frame rate to 60 FPS
-        // on GFE 3.20.3.
-        int fps = context.isNvidiaServerSoftware && context.streamConfig.getLaunchRefreshRate() > 60 ?
-                0 : context.streamConfig.getLaunchRefreshRate();
+    public String getGamepadPrimaryDisplay(String serverInfo) throws IOException, XmlPullParserException {
+        // Only this fork advertises the Windows display extension. Other Sunshine hosts
+        // continue to use their configured output, without any extra requests.
+        if (!"1".equals(getXmlString(serverInfo, "VddCapabilityVersion", false))) {
+            return null;
+        }
+        return SunshinePrimaryDisplay.select(openHttpConnectionToString(
+                httpClientLongConnectTimeout, getHttpsUrl(true), "displays"));
+    }
 
+    public boolean checkGamepadCapture(String displayId) throws IOException {
+        return SunshinePrimaryDisplay.matchesCapture(openHttpConnectionToString(
+                httpClientLongConnectTimeout, getHttpsUrl(true), "display-scale-options", "target=current"), displayId);
+    }
+
+    static String displayLaunchQuery(boolean gamepad, boolean nvidia, int width, int height, int fps,
+                                     String primaryId) {
+        if (gamepad && !nvidia) {
+            // Foundation Sunshine handles topology separately from resolution and refresh rate.
+            return "&mode=" + StreamConfiguration.GAMEPAD_DISPLAY_MODE + "&customScreenMode=0&useVdd=0"
+                    + (primaryId == null ? "" : "&display_name=" + primaryId);
+        }
+        // GFE forces 720p60 for unsupported rates unless the rate is zero.
+        return "&mode=" + width + "x" + height + "x" + (nvidia && fps > 60 ? 0 : fps);
+    }
+
+    public boolean launchApp(ConnectionContext context, String verb, int appId, boolean enableHdr) throws IOException, XmlPullParserException {
         boolean enableSops = context.streamConfig.getSops();
         if (context.isNvidiaServerSoftware) {
             // Using an unsupported resolution (not 720p, 1080p, or 4K) causes
@@ -897,7 +922,9 @@ public class NvHTTP {
 
         String xmlStr = openHttpConnectionToString(httpClientLongConnectNoReadTimeout, getHttpsUrl(true), verb,
             "appid=" + appId +
-            "&mode=" + context.negotiatedWidth + "x" + context.negotiatedHeight + "x" + fps +
+            displayLaunchQuery(context.streamConfig.isSunshineGamepad(), context.isNvidiaServerSoftware,
+                    context.negotiatedWidth, context.negotiatedHeight, context.streamConfig.getLaunchRefreshRate(),
+                    context.gamepadDisplayId) +
             "&additionalStates=1&sops=" + (enableSops ? 1 : 0) +
             "&rikey="+bytesToHex(context.riKey.getEncoded()) +
             "&rikeyid="+context.riKeyId +

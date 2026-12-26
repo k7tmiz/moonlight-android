@@ -20,8 +20,8 @@ public final class StreamNetworkMonitor {
     private final ConnectivityManager connectivityManager;
     private final Callback callback;
     private final ConnectivityManager.NetworkCallback networkCallback;
-    private boolean registered;
-    private String lastSummary = "";
+    private volatile boolean registered;
+    private volatile String lastSummary = "";
 
     public StreamNetworkMonitor(Context context, Callback callback) {
         connectivityManager = (ConnectivityManager) context.getApplicationContext()
@@ -76,8 +76,10 @@ public final class StreamNetworkMonitor {
         }
     }
 
-    public synchronized String getCurrentSummary() {
-        return buildSummary();
+    public String getCurrentSummary() {
+        // The session timer runs on the input thread. Avoid synchronous connectivity
+        // service calls there when the default-network callbacks already keep this current.
+        return registered ? lastSummary : buildSummary();
     }
 
     private void emitIfChanged() {

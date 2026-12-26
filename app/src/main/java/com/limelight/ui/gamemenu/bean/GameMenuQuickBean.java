@@ -16,7 +16,7 @@ public class GameMenuQuickBean {
     private String desc;
 
     private String id;
-    //类型 1鼠标 2触控板 3摇杆 4普通按钮 5十字键
+    //类型 1鼠标 2触控板 3摇杆 4普通按钮 5十字键 6电脑画面点位
     private int btnType;
     //宽
     private int width;
@@ -50,6 +50,37 @@ public class GameMenuQuickBean {
 
     //是否是手柄按键
     private boolean isGamePad;
+
+    //电脑画面点位，相对画面宽高 0~1
+    private float pointX=0.5f;
+    private float pointY=0.5f;
+    //按住拖动时点位跟随手指
+    private boolean pointDrag;
+
+    public static GameMenuQuickBean hostPoint() {
+        return new GameMenuQuickBean("点位",0,"点击电脑画面",6,false);
+    }
+
+    public float getPointX() {
+        return pointX;
+    }
+
+    public float getPointY() {
+        return pointY;
+    }
+
+    public void setPoint(float x, float y) {
+        pointX = x;
+        pointY = y;
+    }
+
+    public boolean isPointDrag() {
+        return pointDrag;
+    }
+
+    public void setPointDrag(boolean pointDrag) {
+        this.pointDrag = pointDrag;
+    }
 
     public String getId() {
         return id;

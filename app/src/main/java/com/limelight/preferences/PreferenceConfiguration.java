@@ -40,6 +40,7 @@ public class PreferenceConfiguration {
     private static final String LEGACY_ENABLE_51_SURROUND_PREF_STRING = "checkbox_51_surround";
 
     public static final String RESOLUTION_PREF_STRING = "list_resolution";
+    public static final String SUNSHINE_GAMEPAD = "checkbox_sunshine_gamepad";
     public static final String FPS_PREF_STRING = "list_fps";
     public static final String BITRATE_PREF_STRING = "seekbar_bitrate_kbps";
     public static final String BITRATE_PREF_OLD_STRING = "seekbar_bitrate";
@@ -449,7 +450,8 @@ public class PreferenceConfiguration {
     public String screenLabel;
 
     //设备静音
-    public boolean audioMute;
+    public volatile boolean audioMute;
+    public boolean sunshineGamepad;
 
     //忽略应用列表的弹出菜单
     public boolean passAppMenu;
@@ -894,6 +896,33 @@ public class PreferenceConfiguration {
                 .apply();
     }
 
+    // Apply to Game's private session copy only, before creating surfaces, the decoder and the log.
+    public void applyGamepadPreview() {
+        if (!sunshineGamepad) {
+            return;
+        }
+        // Match the physical panel's 16:10 aspect ratio for absolute pointing.
+        width = 1024;
+        height = 640;
+        fps = 30;
+        bitrate = 2000;
+        razerVD = 0;
+        enableSops = false;
+        // An HDR request makes Sunshine switch the PC display to HDR.
+        enableHdr = false;
+        ignoreCheckHDR = false;
+        stretchVideo = false;
+        // A black screen without any control would be useless, so show the default gamepad.
+        if (!onscreenController && !enableKeyboard) {
+            onscreenController = true;
+        }
+        playHostAudio = true;
+        audioMute = true;
+        videoRenderMode = VideoRenderMode.SYSTEM;
+        stereo3dMode = STEREO_3D_MODE_OFF;
+        enableExDisplay = false;
+    }
+
     public static PreferenceConfiguration readPreferences(Context context) {
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
         PreferenceConfiguration config = new PreferenceConfiguration();
@@ -1199,6 +1228,7 @@ public class PreferenceConfiguration {
 
         config.showRumbleHUD=prefs.getBoolean("rumble_HUD_show",false);
 
+        config.sunshineGamepad = prefs.getBoolean(SUNSHINE_GAMEPAD, false);
         config.razerVD=prefs.getInt("vdValue",0);
 
         config.ds5TriggerMode=prefs.getInt("ds5TriggerMode",0);

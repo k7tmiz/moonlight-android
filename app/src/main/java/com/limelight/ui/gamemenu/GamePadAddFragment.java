@@ -59,6 +59,8 @@ public class GamePadAddFragment extends BaseGameMenuDialog implements View.OnCli
             }
         });
 
+        beanGamePadList.add(GameMenuQuickBean.hostPoint());
+
         beanGamePadList.add(new GameMenuQuickBean("ABXY",ControllerPacket.PADDLE2_FLAG,"Y-X-A-B",5,false).setGamePad(true));
 
         //"▲", "◀", "▼", "▶"

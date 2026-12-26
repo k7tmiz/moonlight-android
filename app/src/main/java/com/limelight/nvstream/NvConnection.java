@@ -119,6 +119,16 @@ public class NvConnection {
         return context.usbIpImportHost;
     }
 
+    public boolean hasGamepadDisplayTarget() {
+        return context.gamepadDisplayId != null;
+    }
+
+    // A resumed stream may still have the previous session's capture target.
+    public boolean checkGamepadCapture() throws IOException {
+        NvHTTP http = new NvHTTP(context.serverAddress, context.httpsPort, uniqueId, context.serverCert, cryptoProvider);
+        return http.checkGamepadCapture(context.gamepadDisplayId);
+    }
+
     public HostPlatform getHostPlatform() {
         return context.hostPlatform != null ? context.hostPlatform : HostPlatform.UNKNOWN;
     }
@@ -384,6 +394,12 @@ public class NvConnection {
 
         ComputerDetails details = h.getComputerDetails(serverInfo);
         context.isNvidiaServerSoftware = details.nvidiaServer;
+        // Never send the small preview as a desktop mode when the host isn't Sunshine.
+        if (context.streamConfig.isSunshineGamepad()
+                && (details.nvidiaServer || !NvHTTP.hasSunshineVersion(serverInfo))) {
+            context.connListener.displayMessage("手机手柄模式需要 Sunshine。连接其他主机前请关闭该模式。");
+            return false;
+        }
         context.hostPlatform = details.getHostPlatform();
         context.starCoreVersion = details.starCoreVersion;
         context.starCoreTouchFeedbackVersion = details.starCoreTouchFeedbackVersion;
@@ -396,6 +412,9 @@ public class NvConnection {
             return false;
         }
 
+        if (context.streamConfig.isSunshineGamepad()) {
+            context.gamepadDisplayId = h.getGamepadPrimaryDisplay(serverInfo);
+        }
         context.serverCodecModeSupport = (int)h.getServerCodecModeSupport(serverInfo);
 
         context.negotiatedHdr = (context.streamConfig.getSupportedVideoFormats() & MoonBridge.VIDEO_FORMAT_MASK_10BIT) != 0;
@@ -608,8 +627,6 @@ public class NvConnection {
     
     public void sendMouseMove(final short deltaX, final short deltaY)
     {
-        LimeLog.info("sendMousePosition==1-"+deltaX+","+deltaY);
-
         if (!isMonkey) {
             MoonBridge.sendMouseMove(deltaX, deltaY);
         }
@@ -624,8 +641,6 @@ public class NvConnection {
 
     public void sendMouseMoveAsMousePosition(short deltaX, short deltaY, short referenceWidth, short referenceHeight)
     {
-        LimeLog.info("sendMousePosition==3-"+deltaX);
-
         if (!isMonkey) {
             MoonBridge.sendMouseMoveAsMousePosition(deltaX, deltaY, referenceWidth, referenceHeight);
         }
@@ -633,7 +648,6 @@ public class NvConnection {
 
     public void sendMouseButtonDown(final byte mouseButton)
     {
-        LimeLog.info("sendMousePosition==4");
         if (!isMonkey) {
             MoonBridge.sendMouseButton(MouseButtonPacket.PRESS_EVENT, mouseButton);
         }
@@ -641,7 +655,6 @@ public class NvConnection {
     
     public void sendMouseButtonUp(final byte mouseButton)
     {
-        LimeLog.info("sendMousePosition==5");
         if (!isMonkey) {
             MoonBridge.sendMouseButton(MouseButtonPacket.RELEASE_EVENT, mouseButton);
         }

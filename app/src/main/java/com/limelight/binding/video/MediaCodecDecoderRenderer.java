@@ -126,6 +126,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
     private long lastTimestampUs;
     private int lastFrameNumber;
+    private final StreamFrameTiming frameTiming;
     private int refreshRate;
     private PreferenceConfiguration prefs;
     private volatile boolean forceImmediateRendering;
@@ -349,6 +350,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         this.context = activity;
         this.activity = activity;
         this.prefs = prefs;
+        frameTiming = prefs != null && prefs.enableStreamSessionLogging ? new StreamFrameTiming() : null;
         this.crashListener = crashListener;
         this.consecutiveCrashCount = consecutiveCrashCount;
         this.glRenderer = glRenderer;
@@ -508,6 +510,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             // All compressed frames are discarded while the Activity has no renderable surface.
             // Require a fresh reference frame before feeding MediaCodec again.
             resumeNeedsIdr = true;
+            if (frameTiming != null) {
+                frameTiming.reset();
+            }
         }
         foreground = true;
     }
@@ -646,7 +651,14 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         this.firstFrameListener = listener;
     }
 
+    public String drainFrameTiming() {
+        return frameTiming != null ? frameTiming.drain(SystemClock.uptimeMillis()) : null;
+    }
+
     private void reportFrameRendered() {
+        if (frameTiming != null) {
+            frameTiming.onRelease(SystemClock.uptimeMillis());
+        }
         if (!firstFrameReported.compareAndSet(false, true)) {
             return;
         }
@@ -1573,6 +1585,12 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
             resumeNeedsIdr = false;
             lastFrameNumber = 0;
+        }
+
+        // An IDR's parameter sets and picture share the same frame number.
+        if (frameTiming != null && lastFrameNumber != frameNumber) {
+            frameTiming.onFrame(receiveTimeMs, enqueueTimeMs, SystemClock.uptimeMillis(),
+                    lastFrameNumber == 0 ? 0 : frameNumber - lastFrameNumber - 1);
         }
 
         if (lastFrameNumber == 0) {

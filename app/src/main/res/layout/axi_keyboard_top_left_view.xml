@@ -140,6 +140,32 @@
 
         </LinearLayout>
 
+        <LinearLayout
+            android:id="@+id/lv_host_point"
+            android:gravity="center"
+            android:visibility="gone"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <TextView
+                android:id="@+id/tx_host_point"
+                android:text="设置点位"
+                android:textSize="12sp"
+                android:padding="4dp"
+                android:textColor="#2EA1FB"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"/>
+
+            <CheckBox
+                android:id="@+id/cb_point_drag"
+                android:text="拖动跟随"
+                android:textSize="11sp"
+                android:padding="0dp"
+                android:buttonTint="#8C99E6"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"/>
+
+        </LinearLayout>
 
         <TextView
             android:text="删除"

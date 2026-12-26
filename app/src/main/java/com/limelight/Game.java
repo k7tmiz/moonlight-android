@@ -24,6 +24,7 @@ import com.limelight.binding.input.touch.TouchContext;
 import com.limelight.extensions.input.touch.MultiGestureTouchpadExtensionController;
 // EXTENSION DEVELOPMENT [EXT-TOUCHPAD-MULTI-GESTURE] [MODIFIED] END
 import com.limelight.binding.input.virtual_controller.VirtualController;
+import com.limelight.binding.input.virtual_controller.keyboard.HostPointInput;
 import com.limelight.binding.input.virtual_controller.keyboard.KeyBoardController;
 import com.limelight.binding.input.virtual_controller.keyboard.KeyBoardLayoutController;
 import com.limelight.binding.video.CrashListener;
@@ -69,6 +70,8 @@ import com.limelight.log.HapticsTelemetry;
 import com.limelight.log.StreamNetworkMonitor;
 import com.limelight.log.StreamSessionLogger;
 import com.limelight.log.StreamLogStore;
+import com.limelight.log.TouchInputStats;
+import com.limelight.log.TouchInputStats.Route;
 import com.limelight.log.StreamTelemetryReporter;
 import com.limelight.preferences.GlPreferences;
 import com.limelight.preferences.PreferenceConfiguration;
@@ -290,6 +293,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private StreamSessionLogger streamSessionLogger;
     private StreamNetworkMonitor streamNetworkMonitor;
     private HapticsTelemetry hapticsTelemetry;
+    private final TouchInputStats touchInputStats = new TouchInputStats();
     private StreamTelemetryReporter streamTelemetryReporter;
     private volatile PerfOverlayStats latestSessionPerfStats;
     private volatile long latestSessionPerfStatsElapsedMs;
@@ -363,6 +367,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     private LinearLayout performanceOverlayBig;
     private LinearLayout performanceOverlayBigContent;
+    private int perfRowIndex;
 
     private MediaCodecDecoderRenderer decoderRenderer;
     private boolean vulkanRenderingEnabled;
@@ -600,6 +605,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
         // Read the stream preferences
         prefConfig = PreferenceConfiguration.readPreferences(this);
+        prefConfig.applyGamepadPreview();
         appName = getIntent().getStringExtra(EXTRA_APP_NAME);
         pcName = getIntent().getStringExtra(EXTRA_PC_NAME);
         hostPlatform = HostPlatform.fromWireValue(getIntent().getStringExtra(EXTRA_HOST_PLATFORM));
@@ -996,6 +1002,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         decoderRenderer.setFirstFrameListener(() -> {
             logSessionInfo("VIDEO", "首帧已显示");
             streamLoadingController.onFirstFrameRendered();
+            if (prefConfig.sunshineGamepad) {
+                runOnUiThread(this::checkGamepadDisplay);
+            }
             if (controllerHandler != null) {
                 controllerHandler.notifyStreamReady();
             }
@@ -1072,6 +1081,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
         StreamConfiguration config = new StreamConfiguration.Builder()
                 .setResolution(prefConfig.width, prefConfig.height)
+                .setSunshineGamepad(prefConfig.sunshineGamepad)
                 .setLaunchRefreshRate(prefConfig.fps)
                 .setRefreshRate(chosenFrameRate)
                 .setApp(app)
@@ -3023,7 +3033,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             keyboardEscapeMenuPending = false;
             logKeyboardEscapeEvent(event, "game-menu");
             if (prefConfig.keyboardEscOpensGameMenu && connected) {
-                runOnUiThread(this::showGameMenu);
+                runOnUiThread(() -> {
+                    if (isBlackoutModeActive()) {
+                        blackoutModeController.showMenu();
+                    } else {
+                        showGameMenu();
+                    }
+                });
             }
             return true;
         }
@@ -3694,6 +3710,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private boolean handleMotionEventWithoutStylus(View view, MotionEvent event) {
         // Pass through mouse/touch/joystick input if we're not grabbing
         if (!grabbedInput) {
+            if (event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) {
+                recordTouch(Route.UNGRABBED, event);
+            }
             return false;
         }
         int eventSource = event.getSource();
@@ -3972,6 +3991,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 }
                 //禁用鼠标
                 if(disableMouseModel){
+                    recordTouch(Route.DISABLED, event);
                     return true;
                 }
 
@@ -3988,7 +4008,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 }
 
                 //五指打开输入法
-                if(prefConfig.quickSoftKeyboardFingers>0){
+                boolean allowKeyboardShortcut = !isBlackoutModeActive();
+                if (allowKeyboardShortcut && prefConfig.quickSoftKeyboardFingers > 0) {
                     switch (event.getActionMasked()){
                         case MotionEvent.ACTION_POINTER_DOWN:
                             if(event.getPointerCount() == prefConfig.quickSoftKeyboardFingers){
@@ -4029,6 +4050,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     if (!prefConfig.touchscreenTrackpad && trySendTouchEvent(view, event)) {
                         // If this host supports touch events and absolute touch is enabled,
                         // send it directly as a touch event.
+                        recordTouch(Route.NATIVE, event);
                         return true;
                     }
                 }
@@ -4040,8 +4062,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 int eventX = (int) videoZoomInputPoint.x;
                 int eventY = (int) videoZoomInputPoint.y;
 
-                // Special handling for 3 finger gesture
-                if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN &&
+                // Never cancel stream input for a local keyboard shortcut during blackout.
+                if (allowKeyboardShortcut && event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN &&
                         event.getPointerCount() == 3) {
                     // Three fingers down
                     threeFingerDownTime = event.getEventTime();
@@ -4066,14 +4088,18 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 // the legacy path splits it into independent per-pointer contexts.
                 if (multiGestureTouchpadController != null
                         && multiGestureTouchpadController.onTouchEvent(view, event)) {
+                    recordTouch(Route.GESTURE_PAD, event);
                     return true;
                 }
                 // EXTENSION DEVELOPMENT [EXT-TOUCHPAD-MULTI-GESTURE] [MODIFIED] END
 
                 TouchContext context = getTouchContext(actionIndex);
                 if (context == null) {
-                    return false;
+                    // Legacy mouse emulation tracks only two contacts. An extra finger
+                    // must not cancel those contacts or open the keyboard in blackout.
+                    return isBlackoutModeActive();
                 }
+                recordTouch(Route.MOUSE, event);
 
                 switch (event.getActionMasked())
                 {
@@ -4087,7 +4113,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 case MotionEvent.ACTION_POINTER_UP:
                 case MotionEvent.ACTION_UP:
                     //是触控板模式 三点呼出软键盘
-                    if(prefConfig.touchscreenTrackpad){
+                    if (allowKeyboardShortcut && prefConfig.touchscreenTrackpad) {
                         if (event.getPointerCount() == 1 &&
                                 (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || (event.getFlags() & MotionEvent.FLAG_CANCELED) == 0)) {
                             // All fingers up
@@ -4178,19 +4204,6 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         return handleMotionEvent(null, event) || super.onGenericMotionEvent(event);
 
     }
-
-    // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
-    @Override
-    public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (blackoutModeController != null && blackoutModeController.shouldSwallowTouchEvent(ev)) {
-            return true;
-        }
-        if (isBlackoutModeActive()) {
-            performBlackoutHitFeedback(ev);
-        }
-        return super.dispatchTouchEvent(ev);
-    }
-    // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
 
     private void updateMousePosition(View touchedView, MotionEvent event, int rotation) {
         // X and Y are already relative to the provided view object
@@ -4657,6 +4670,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 }
                 updatePipAutoEnter();
                 streamLoadingController.onConnectionStarted();
+                if (prefConfig.sunshineGamepad && !isFinishing() && !isDestroyed()) {
+                    logSessionInfo("HOST", "手机手柄，主机请求=" + StreamConfiguration.GAMEPAD_DISPLAY_MODE
+                            + "，预览=" + prefConfig.width + "x" + prefConfig.height + "@" + prefConfig.fps);
+                    enterBlackoutMode();
+                }
 
                 // Hide the mouse cursor after a short delay so pointer capture
                 // isn't disturbed while the startup overlay is transitioning out.
@@ -4916,9 +4934,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             UiHelper.notifyStreamConnecting(Game.this);
 
             decoderRenderer.setRenderTarget(initialRenderTarget);
-            audioRenderer = new AndroidAudioRenderer(Game.this, controllerHandler, prefConfig.enableAudioFx,
-                    prefConfig.enableAudioHaptics, prefConfig.audioHapticsStrength,
-                    prefConfig.audioHapticsVoiceFilter, prefConfig.audioHapticsOutputTarget);
+            audioRenderer = new AndroidAudioRenderer(Game.this, controllerHandler, prefConfig);
             streamLoadingController.showPreparing(null);
             conn.start(audioRenderer,
                     decoderRenderer, Game.this);
@@ -5142,9 +5158,15 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             latestSessionPerfStats = stats;
         }
         sampleVulkanPerfStats();
+        if (!prefConfig.enablePerfOverlay) {
+            return;
+        }
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
+                if (performanceOverlayView == null || !performanceOverlayView.isShown()) {
+                    return;
+                }
                 if(prefConfig.enablePerfOverlayLite){
                     String displayText = buildLitePerfInfo(stats);
                     performanceOverlayLite.setText(buildLitePerfDisplay(displayText));
@@ -5271,7 +5293,15 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (performanceOverlayBigContent == null) {
             return;
         }
-        performanceOverlayBigContent.removeAllViews();
+        perfRowIndex = 0;
+        updatePerfRows(stats);
+        int unused = performanceOverlayBigContent.getChildCount() - perfRowIndex;
+        if (unused > 0) {
+            performanceOverlayBigContent.removeViews(perfRowIndex, unused);
+        }
+    }
+
+    private void updatePerfRows(PerfOverlayStats stats) {
 
         if (stats == null) {
             addPerfRow("状态", "--");
@@ -5386,6 +5416,23 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     private void addPerfRow(String label, String value, boolean wrapValue, int color) {
+        // Reuse the two TextViews per metric instead of rebuilding the whole HUD every second.
+        LinearLayout existing = (LinearLayout) performanceOverlayBigContent.getChildAt(perfRowIndex++);
+        if (existing != null) {
+            TextView labelView = (TextView) existing.getChildAt(0);
+            TextView valueView = (TextView) existing.getChildAt(1);
+            if (!TextUtils.equals(labelView.getText(), label)) {
+                labelView.setText(label);
+            }
+            CharSequence display = applyPerfOverlayColors(nonEmpty(value, "--"));
+            if (!display.equals(valueView.getText())) {
+                valueView.setText(display);
+            }
+            if (valueView.getCurrentTextColor() != color) {
+                valueView.setTextColor(color);
+            }
+            return;
+        }
         boolean multiline = wrapValue;
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -5742,7 +5789,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     public void onBackPressed() {
         // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
         if (isBlackoutModeActive()) {
-            exitBlackoutMode();
+            blackoutModeController.showMenu();
             return;
         }
         // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
@@ -5761,8 +5808,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             blackoutModeController = new BlackoutModeController(this,
                     new BlackoutModeController.Host() {
                         @Override
-                        public boolean isControlHitAt(MotionEvent ev, int pointerIndex) {
-                            return isBlackoutControlHit(ev, pointerIndex);
+                        public void logBlackout(String event) {
+                            logSessionInfo("BLACKOUT", event);
                         }
 
                         @Override
@@ -5821,6 +5868,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 keyBoardController.switchMode(KeyBoardController.ControllerMode.Active);
             }
         }
+        emitTimingStats();
         cancelTouchesForBlackout();
         getBlackoutModeController().enter();
         if (!isBlackoutModeActive()) {
@@ -5840,7 +5888,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             floatingViewWasVisibleForBlackout = true;
             floatingView.setVisibility(View.GONE);
         }
-        Toast.makeText(this, "黑屏模式已开启：三指在空白处轻点看画面，长按或返回键退出", Toast.LENGTH_LONG).show();
+        Toast.makeText(this, "黑屏模式已开启，按返回键可透视 3 秒或退出黑屏", Toast.LENGTH_LONG).show();
         logSessionInfo("INPUT", "黑屏模式开启");
     }
 
@@ -5848,6 +5896,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (blackoutModeController == null || !blackoutModeController.isActive()) {
             return;
         }
+        emitTimingStats();
         blackoutModeController.exit();
         setVirtualMouseInputSuppressed(false);
         setVideoZoomInputSuppressed(false);
@@ -5891,64 +5940,87 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
     }
 
-    private void performBlackoutHitFeedback(MotionEvent ev) {
-        // Respect the existing "按键震动" toggle (game menu → 虚拟手柄与虚拟按键). When it is
-        // off, blackout mode stays completely silent; when it is on, the controller's own
-        // 10ms key vibrations are suppressed in blackout and this single feedback covers all
-        // controls including joysticks.
-        if (prefConfig == null || !prefConfig.enableKeyboardVibrate) {
-            return;
+    private final HostPointInput hostPointInput = new HostPointInput(new HostPointInput.Transport() {
+        @Override
+        public boolean touch(HostPointInput.Phase phase, int pointerId, float x, float y) {
+            if (conn == null || !connected) {
+                return false;
+            }
+            byte type;
+            switch (phase) {
+                case DOWN: type = MoonBridge.LI_TOUCH_EVENT_DOWN; break;
+                case MOVE: type = MoonBridge.LI_TOUCH_EVENT_MOVE; break;
+                case UP: type = MoonBridge.LI_TOUCH_EVENT_UP; break;
+                default: type = MoonBridge.LI_TOUCH_EVENT_CANCEL; break;
+            }
+            return conn.sendTouchEvent(type, pointerId, x, y, 0.5f, 0f, 0f,
+                    MoonBridge.LI_ROT_UNKNOWN) != MoonBridge.LI_ERR_UNSUPPORTED;
         }
-        int action = ev.getActionMasked();
-        if (action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_POINTER_DOWN) {
-            return;
+
+        @Override
+        public void mousePosition(float x, float y) {
+            if (conn != null && connected) {
+                conn.sendMousePosition((short) (x * 32767), (short) (y * 32767), (short) 32767, (short) 32767);
+            }
         }
-        if (!ev.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) {
-            return;
+
+        @Override
+        public void mouseButton(boolean down) {
+            if (conn != null && connected) {
+                mouseButtonEvent(EvdevListener.BUTTON_LEFT, down);
+            }
         }
-        int index = ev.getActionIndex();
-        if (ev.getToolType(index) != MotionEvent.TOOL_TYPE_FINGER) {
-            return;
+    });
+
+    // Mapped PC positions follow the current input mode: native contacts in multi-touch mode,
+    // otherwise an absolute mouse click.
+    public void pressHostPoint(int slot, float x, float y) {
+        if (connected) {
+            hostPointInput.press(slot, x, y, currentMouseMode == 0);
         }
-        if (isBlackoutControlHit(ev, index)) {
+    }
+
+    /** @param dx finger travel in phone pixels, scaled by the size of the displayed picture */
+    public void moveHostPoint(int slot, float x, float y, float dx, float dy) {
+        float[] start = hostPointToView(0, 0);
+        float[] end = hostPointToView(1, 1);
+        if (start != null && end != null) {
+            hostPointInput.move(slot, x + dx / (end[0] - start[0]), y + dy / (end[1] - start[1]));
+        }
+    }
+
+    public void releaseHostPoint(int slot, boolean cancelled) {
+        hostPointInput.release(slot, cancelled);
+    }
+
+    /** @return normalized picture position, or null in the black bars around the picture */
+    public float[] viewToHostPoint(float x, float y) {
+        PointF point = new PointF();
+        return videoZoomController != null && videoZoomController.mapPointToNormalizedVideo(x, y, point)
+                ? new float[] {point.x, point.y} : null;
+    }
+
+    public float[] hostPointToView(float x, float y) {
+        PointF point = new PointF();
+        return videoZoomController != null && videoZoomController.mapNormalizedVideoToPoint(x, y, point)
+                ? new float[] {point.x, point.y} : null;
+    }
+
+    // Called after Android splits pointers and a mapped control accepts its own touch.
+    public void onMappedTouch(MotionEvent event) {
+        recordTouch(Route.MAPPED, event);
+        if (isBlackoutModeActive() && prefConfig.enableKeyboardVibrate
+                && event.getActionMasked() == MotionEvent.ACTION_DOWN
+                && event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)
+                && event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) {
             blackoutModeController.performHitFeedback();
         }
     }
 
-    private boolean isBlackoutControlHit(MotionEvent ev, int pointerIndex) {
-        if (!(rootView instanceof ViewGroup)) {
-            return false;
+    private void recordTouch(Route route, MotionEvent event) {
+        if (streamSessionLogger != null) {
+            touchInputStats.record(route, event.getActionMasked(), event.getEventTime(), SystemClock.uptimeMillis());
         }
-        // Pointer screen coordinates without API 29's getRawX(int): raw + in-window offset.
-        float rawX = ev.getRawX() + (ev.getX(pointerIndex) - ev.getX(0));
-        float rawY = ev.getRawY() + (ev.getY(pointerIndex) - ev.getY(0));
-        ViewGroup root = (ViewGroup) rootView;
-        int[] location = new int[2];
-        for (int i = root.getChildCount() - 1; i >= 0; i--) {
-            View child = root.getChildAt(i);
-            if (!(child instanceof keyBoardVirtualControllerElement)
-                    || child.getVisibility() != View.VISIBLE) {
-                continue;
-            }
-            child.getLocationOnScreen(location);
-            if (rawX >= location[0] && rawX < location[0] + child.getWidth()
-                    && rawY >= location[1] && rawY < location[1] + child.getHeight()) {
-                return true;
-            }
-        }
-        // The full-keyboard layout is also a custom control area: protect multi-finger key
-        // presses there from the three-finger gesture and give them hit feedback as well.
-        if (keyBoardLayoutController != null && keyBoardLayoutController.isVisible()) {
-            View keyboardView = keyBoardLayoutController.getKeyboardView();
-            if (keyboardView != null && keyboardView.getVisibility() == View.VISIBLE) {
-                keyboardView.getLocationOnScreen(location);
-                if (rawX >= location[0] && rawX < location[0] + keyboardView.getWidth()
-                        && rawY >= location[1] && rawY < location[1] + keyboardView.getHeight()) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     private boolean isBlackoutControlLayer(View child) {
@@ -5987,6 +6059,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     public void switchMouseModel(int which){
         cancelStylusInput();
+        if (currentMouseMode != which && streamSessionLogger != null) {
+            emitTouchStats();
+        }
         currentMouseMode = which;
         disableMouseModel=false;
         // EXTENSION DEVELOPMENT [EXT-TOUCHPAD-MULTI-GESTURE] [MODIFIED] BEGIN
@@ -7602,9 +7677,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 : ""));
         UiHelper.notifyStreamConnecting(Game.this);
         decoderRenderer.setRenderTarget(fsrInputSurface);
-        audioRenderer = new AndroidAudioRenderer(Game.this, controllerHandler, prefConfig.enableAudioFx,
-                prefConfig.enableAudioHaptics, prefConfig.audioHapticsStrength,
-                prefConfig.audioHapticsVoiceFilter, prefConfig.audioHapticsOutputTarget);
+        audioRenderer = new AndroidAudioRenderer(Game.this, controllerHandler, prefConfig);
         streamLoadingController.showPreparing(null);
         conn.start(audioRenderer,
                 decoderRenderer, Game.this);
@@ -7628,7 +7701,59 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
     }
 
+    private void checkGamepadDisplay() {
+        NvConnection session = conn;
+        if (session == null || isFinishing() || isDestroyed()) {
+            return;
+        }
+        logSessionInfo("HOST", "手机视口=" + backgroundTouchView.getWidth() + "x" + backgroundTouchView.getHeight()
+                + "，画面=" + streamView.getWidth() + "x" + streamView.getHeight()
+                + "，偏移=" + streamView.getLeft() + "," + streamView.getTop());
+        if (!session.hasGamepadDisplayTarget()) {
+            logSessionInfo("HOST", "主机未声明显示器查询支持，使用服务端指定的屏幕");
+            return;
+        }
+        new Thread(() -> {
+            try {
+                boolean matches = session.checkGamepadCapture();
+                runOnUiThread(() -> {
+                    if (conn != session || isFinishing() || isDestroyed()) {
+                        return;
+                    }
+                    logSessionInfo("HOST", "采集屏幕与 Windows 主屏一致=" + matches);
+                    if (!matches && connected) {
+                        Toast.makeText(this, "正在采集其他屏幕，请在 Sunshine 选择物理主屏并重新连接",
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
+            } catch (java.io.IOException unavailable) {
+                logSessionInfo("HOST", "无法核实当前采集屏幕");
+            }
+        }, "SunshineCaptureCheck").start();
+    }
+
+    private void emitTouchStats() {
+        if (streamSessionLogger != null) {
+            String touches = touchInputStats.drain(SystemClock.uptimeMillis());
+            if (touches != null) {
+                logSessionInfo("TOUCH_INPUT", "blackout=" + isBlackoutModeActive()
+                        + ", mode=" + currentMouseMode + ", " + touches);
+            }
+        }
+    }
+
+    private void emitTimingStats() {
+        emitTouchStats();
+        if (streamSessionLogger != null && decoderRenderer != null) {
+            String timing = decoderRenderer.drainFrameTiming();
+            if (timing != null) {
+                logSessionInfo("FRAME_TIMING", "blackout=" + isBlackoutModeActive() + ", " + timing);
+            }
+        }
+    }
+
     private void emitSessionTelemetry() {
+        emitTimingStats();
         if (tailcatSession && connected && streamSessionLogger != null) {
             StreamNetworkPath path = getRemoteNetworkObservation().path;
             if (lastLoggedRemotePath != path) {
@@ -7676,6 +7801,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     private String buildSessionStateText() {
         return "渲染=" + buildRenderPipelineText()
+                + "；黑屏=" + isBlackoutModeActive() + "；触控模式=" + currentMouseMode
+                + "；性能面板=" + (performanceOverlayView == null || !performanceOverlayView.isShown()
+                        ? "隐藏" : prefConfig.enablePerfOverlayLite ? "精简" : "完整")
                 + "；系统手柄=" + (controllerHandler != null
                         ? controllerHandler.getSystemControllerDiagnosticsDisplayName() : "未初始化")
                 + "；USB手柄=" + buildUsbControllerStatusText()

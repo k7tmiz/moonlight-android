@@ -8,15 +8,16 @@ import android.media.AudioManager;
 import android.media.AudioTrack;
 import android.media.audiofx.AudioEffect;
 import android.os.Build;
-import android.preference.PreferenceManager;
 
 import com.limelight.LimeLog;
 import com.limelight.binding.input.ControllerHandler;
 import com.limelight.nvstream.av.audio.AudioRenderer;
 import com.limelight.nvstream.jni.MoonBridge;
+import com.limelight.preferences.PreferenceConfiguration;
 
 public class AndroidAudioRenderer implements AudioRenderer {
 
+    private final PreferenceConfiguration sessionPreferences;
     private final Context context;
     private final boolean enableAudioFx;
     private final String audioHapticsOutputTarget;
@@ -26,19 +27,18 @@ public class AndroidAudioRenderer implements AudioRenderer {
     private AudioTrack track;
     private volatile boolean backgrounded;
 
-    public AndroidAudioRenderer(Context context, ControllerHandler controllerHandler, boolean enableAudioFx,
-                                boolean enableAudioHaptics, int audioHapticsStrength,
-                                String audioHapticsVoiceFilterMode,
-                                String audioHapticsOutputTarget) {
+    public AndroidAudioRenderer(Context context, ControllerHandler controllerHandler,
+                                PreferenceConfiguration sessionPreferences) {
         this.context = context;
-        this.enableAudioFx = enableAudioFx;
-        this.audioHapticsOutputTarget = audioHapticsOutputTarget;
+        this.sessionPreferences = sessionPreferences;
+        this.enableAudioFx = sessionPreferences.enableAudioFx;
+        this.audioHapticsOutputTarget = sessionPreferences.audioHapticsOutputTarget;
         this.phoneAudioHapticsController = new AudioHapticsController(context,
-                enableAudioHaptics && "phone".equals(audioHapticsOutputTarget),
-                audioHapticsStrength, audioHapticsVoiceFilterMode);
+                sessionPreferences.enableAudioHaptics && "phone".equals(audioHapticsOutputTarget),
+                sessionPreferences.audioHapticsStrength, sessionPreferences.audioHapticsVoiceFilter);
         this.controllerAudioHapticsController = new ControllerAudioHapticsController(controllerHandler,
-                enableAudioHaptics && "controller".equals(audioHapticsOutputTarget),
-                audioHapticsStrength, audioHapticsVoiceFilterMode);
+                sessionPreferences.enableAudioHaptics && "controller".equals(audioHapticsOutputTarget),
+                sessionPreferences.audioHapticsStrength, sessionPreferences.audioHapticsVoiceFilter);
     }
 
     private AudioTrack createAudioTrack(int channelConfig, int sampleRate, int bufferSize, boolean lowLatency) {
@@ -211,7 +211,7 @@ public class AndroidAudioRenderer implements AudioRenderer {
 
         phoneAudioHapticsController.onAudioFrame(audioData);
         controllerAudioHapticsController.onAudioFrame(audioData);
-        if(PreferenceManager.getDefaultSharedPreferences(context).getBoolean("ax_audio_mute",false))return;
+        if (sessionPreferences.audioMute) return;
         // Only queue up to 40 ms of pending audio data in addition to what AudioTrack is buffering for us.
         if (MoonBridge.getPendingAudioDuration() < 40) {
             // This will block until the write is completed. That can cause a backlog
