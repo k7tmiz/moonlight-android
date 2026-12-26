@@ -33,6 +33,7 @@ import com.limelight.nvstream.av.audio.AudioRenderer;
 import com.limelight.nvstream.av.video.VideoDecoderRenderer;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.HostHttpResponseException;
+import com.limelight.nvstream.http.HostDisplayMode;
 import com.limelight.nvstream.http.HostPlatform;
 import com.limelight.nvstream.http.HostMicUplinkUnavailableException;
 import com.limelight.nvstream.http.LimelightCryptoProvider;
@@ -117,6 +118,11 @@ public class NvConnection {
     /** Return the paired launch response's USB/IP source; absent on older hosts and IPv4 sessions. */
     public String getUsbIpImportHost() {
         return context.usbIpImportHost;
+    }
+
+    /** @return the PC mode requested in phone gamepad mode, otherwise null */
+    public HostDisplayMode getGamepadDisplayMode() {
+        return context.gamepadDisplayMode;
     }
 
     public boolean hasGamepadDisplayTarget() {
@@ -414,6 +420,16 @@ public class NvConnection {
 
         if (context.streamConfig.isSunshineGamepad()) {
             context.gamepadDisplayId = h.getGamepadPrimaryDisplay(serverInfo);
+            HostDisplayMode mode = context.streamConfig.getHostDisplayMode();
+            if (mode == null) {
+                mode = h.getPrimaryDisplayMode();
+            }
+            if (mode == null) {
+                // Guessing here would switch the PC to another resolution or refresh rate.
+                context.connListener.displayMessage("这台电脑的 Sunshine 没有提供当前分辨率和刷新率。请在「设置 → 显示 → 电脑显示模式」填写，例如 2560x1600x240。");
+                return false;
+            }
+            context.gamepadDisplayMode = mode;
         }
         context.serverCodecModeSupport = (int)h.getServerCodecModeSupport(serverInfo);
 

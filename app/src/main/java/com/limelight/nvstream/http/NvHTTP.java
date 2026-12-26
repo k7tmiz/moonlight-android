@@ -893,11 +893,21 @@ public class NvHTTP {
                 httpClientLongConnectTimeout, getHttpsUrl(true), "display-scale-options", "target=current"), displayId);
     }
 
-    static String displayLaunchQuery(boolean gamepad, boolean nvidia, int width, int height, int fps,
+    /** @return the PC's current primary mode, or null if this Sunshine version cannot report it */
+    public HostDisplayMode getPrimaryDisplayMode() {
+        try {
+            return HostDisplayMode.fromInventory(requestDisplays(null).toString());
+        } catch (IOException | org.json.JSONException unavailable) {
+            LimeLog.info("PC display mode is unavailable: " + unavailable.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    static String displayLaunchQuery(HostDisplayMode gamepadMode, boolean nvidia, int width, int height, int fps,
                                      String primaryId) {
-        if (gamepad && !nvidia) {
+        if (gamepadMode != null && !nvidia) {
             // Foundation Sunshine handles topology separately from resolution and refresh rate.
-            return "&mode=" + StreamConfiguration.GAMEPAD_DISPLAY_MODE + "&customScreenMode=0&useVdd=0"
+            return "&mode=" + gamepadMode + "&customScreenMode=0&useVdd=0"
                     + (primaryId == null ? "" : "&display_name=" + primaryId);
         }
         // GFE forces 720p60 for unsupported rates unless the rate is zero.
@@ -922,7 +932,7 @@ public class NvHTTP {
 
         String xmlStr = openHttpConnectionToString(httpClientLongConnectNoReadTimeout, getHttpsUrl(true), verb,
             "appid=" + appId +
-            displayLaunchQuery(context.streamConfig.isSunshineGamepad(), context.isNvidiaServerSoftware,
+            displayLaunchQuery(context.gamepadDisplayMode, context.isNvidiaServerSoftware,
                     context.negotiatedWidth, context.negotiatedHeight, context.streamConfig.getLaunchRefreshRate(),
                     context.gamepadDisplayId) +
             "&additionalStates=1&sops=" + (enableSops ? 1 : 0) +

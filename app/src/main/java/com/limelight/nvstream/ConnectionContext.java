@@ -1,6 +1,7 @@
 package com.limelight.nvstream;
 
 import com.limelight.nvstream.http.ComputerDetails;
+import com.limelight.nvstream.http.HostDisplayMode;
 import com.limelight.nvstream.http.HostPlatform;
 
 import java.security.cert.X509Certificate;
@@ -12,6 +13,8 @@ public class ConnectionContext {
     public int httpsPort;
     public boolean isNvidiaServerSoftware;
     public volatile String gamepadDisplayId;
+    /** Non-null only in phone gamepad mode. */
+    public volatile HostDisplayMode gamepadDisplayMode;
     public volatile HostPlatform hostPlatform = HostPlatform.UNKNOWN;
     public volatile String starCoreVersion;
     public volatile int starCoreTouchFeedbackVersion;

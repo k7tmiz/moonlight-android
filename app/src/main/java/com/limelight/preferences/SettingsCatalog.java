@@ -27,6 +27,7 @@ final class SettingsCatalog {
     static final Group[] GROUPS = {
         new Group("显示", "分辨率、帧率与画面增强",
             new Section("视频参数", "list_resolution", "list_fps", PreferenceConfiguration.SUNSHINE_GAMEPAD,
+                PreferenceConfiguration.SUNSHINE_PC_MODE,
                 "seekbar_bitrate_kbps", "video_format", "vdValue"),
             new Section("画面布局", "checkbox_stretch_video", "checkbox_cutout_mode_video",
                 "checkbox_auto_screen_orientation", "checkbox_enable_portrait", "screen_gravity_list",

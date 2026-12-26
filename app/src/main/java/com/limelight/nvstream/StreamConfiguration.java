@@ -1,5 +1,6 @@
 package com.limelight.nvstream;
 
+import com.limelight.nvstream.http.HostDisplayMode;
 import com.limelight.nvstream.http.HostPlatform;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.jni.MoonBridge;
@@ -14,8 +15,8 @@ public class StreamConfiguration {
     private NvApp app;
     private int width, height;
     private int refreshRate;
-    // HTTP launch/resume describes the PC panel. RTSP uses the independent preview dimensions.
-    public static final String GAMEPAD_DISPLAY_MODE = "2560x1600x240";
+    // HTTP launch/resume describes the PC panel; null reads it from the PC. RTSP uses the phone settings.
+    private HostDisplayMode hostDisplayMode;
     private boolean sunshineGamepad;
     private int launchRefreshRate;
     private int clientRefreshRateX100;
@@ -65,6 +66,11 @@ public class StreamConfiguration {
 
         public StreamConfiguration.Builder setSunshineGamepad(boolean enabled) {
             config.sunshineGamepad = enabled;
+            return this;
+        }
+
+        public StreamConfiguration.Builder setHostDisplayMode(HostDisplayMode mode) {
+            config.hostDisplayMode = mode;
             return this;
         }
 
@@ -208,6 +214,10 @@ public class StreamConfiguration {
 
     public boolean isSunshineGamepad() {
         return sunshineGamepad;
+    }
+
+    public HostDisplayMode getHostDisplayMode() {
+        return hostDisplayMode;
     }
 
     public int getLaunchRefreshRate() {

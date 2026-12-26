@@ -6,17 +6,21 @@ import static org.junit.Assert.*;
 
 public class SunshineDisplayPreferenceTest {
     @Test
-    public void gamepadPreviewLeavesControlsAndTouchModeAlone() {
+    public void gamepadKeepsPhoneVideoSettingsControlsAndTouchMode() {
         PreferenceConfiguration session = new PreferenceConfiguration();
         session.sunshineGamepad = true;
         session.enableKeyboard = true;
         session.enableMultiTouchScreen = true;
         session.razerVD = 2;
+        session.width = 2400;
+        session.height = 1080;
+        session.fps = 120;
+        session.bitrate = 30000;
         session.applyGamepadPreview();
-        assertEquals(1024, session.width);
-        assertEquals(640, session.height);
-        assertEquals(30, session.fps);
-        assertEquals(2000, session.bitrate);
+        assertEquals(2400, session.width);
+        assertEquals(1080, session.height);
+        assertEquals(120, session.fps);
+        assertEquals(30000, session.bitrate);
         assertEquals(0, session.razerVD);
         assertTrue(session.playHostAudio && session.audioMute);
         assertTrue(session.enableKeyboard && session.enableMultiTouchScreen);

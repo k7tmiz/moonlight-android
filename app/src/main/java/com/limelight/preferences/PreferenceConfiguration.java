@@ -41,6 +41,7 @@ public class PreferenceConfiguration {
 
     public static final String RESOLUTION_PREF_STRING = "list_resolution";
     public static final String SUNSHINE_GAMEPAD = "checkbox_sunshine_gamepad";
+    public static final String SUNSHINE_PC_MODE = "edit_sunshine_pc_mode";
     public static final String FPS_PREF_STRING = "list_fps";
     public static final String BITRATE_PREF_STRING = "seekbar_bitrate_kbps";
     public static final String BITRATE_PREF_OLD_STRING = "seekbar_bitrate";
@@ -452,6 +453,8 @@ public class PreferenceConfiguration {
     //设备静音
     public volatile boolean audioMute;
     public boolean sunshineGamepad;
+    /** Null reads the current mode from the PC. */
+    public com.limelight.nvstream.http.HostDisplayMode sunshinePcMode;
 
     //忽略应用列表的弹出菜单
     public boolean passAppMenu;
@@ -901,11 +904,7 @@ public class PreferenceConfiguration {
         if (!sunshineGamepad) {
             return;
         }
-        // Match the physical panel's 16:10 aspect ratio for absolute pointing.
-        width = 1024;
-        height = 640;
-        fps = 30;
-        bitrate = 2000;
+        // Resolution, frame rate and bitrate stay as chosen for the phone.
         razerVD = 0;
         enableSops = false;
         // An HDR request makes Sunshine switch the PC display to HDR.
@@ -1229,6 +1228,12 @@ public class PreferenceConfiguration {
         config.showRumbleHUD=prefs.getBoolean("rumble_HUD_show",false);
 
         config.sunshineGamepad = prefs.getBoolean(SUNSHINE_GAMEPAD, false);
+        try {
+            config.sunshinePcMode = com.limelight.nvstream.http.HostDisplayMode.parse(
+                    prefs.getString(SUNSHINE_PC_MODE, ""));
+        } catch (IllegalArgumentException invalid) {
+            config.sunshinePcMode = null;
+        }
         config.razerVD=prefs.getInt("vdValue",0);
 
         config.ds5TriggerMode=prefs.getInt("ds5TriggerMode",0);

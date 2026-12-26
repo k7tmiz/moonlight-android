@@ -23,6 +23,13 @@
             android:title="@string/title_sunshine_gamepad"
             android:summary="@string/summary_sunshine_gamepad"
             android:defaultValue="false" />
+        <EditTextPreference
+            android:key="edit_sunshine_pc_mode"
+            android:defaultValue=""
+            android:singleLine="true"
+            android:title="@string/title_sunshine_pc_mode"
+            android:dialogTitle="@string/title_sunshine_pc_mode"
+            android:dialogMessage="@string/message_sunshine_pc_mode" />
         <com.limelight.preferences.SeekBarPreference
             android:key="seekbar_bitrate_kbps"
             android:dialogMessage="@string/summary_seekbar_bitrate"

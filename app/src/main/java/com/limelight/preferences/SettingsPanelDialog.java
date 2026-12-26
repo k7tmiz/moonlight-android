@@ -33,6 +33,7 @@ import android.widget.Switch;
 import android.widget.TextView;
 
 import com.limelight.R;
+import com.limelight.nvstream.http.HostDisplayMode;
 import com.limelight.ui.BaseFragmentDialog.BaseGameMenuFragmentDialog;
 import com.limelight.ui.AppDialog;
 import org.apmem.tools.layouts.FlowLayout;
@@ -453,7 +454,11 @@ public class SettingsPanelDialog extends BaseGameMenuFragmentDialog {
             SeekBarPreference seek = (SeekBarPreference) pref;
             return number(seek.getSavedValue(), seek.getDivisor()) + " " + (seek.getSuffix() == null ? "" : seek.getSuffix());
         }
-        if (pref instanceof EditTextPreference) return ((EditTextPreference) pref).getText();
+        if (pref instanceof EditTextPreference) {
+            String text = ((EditTextPreference) pref).getText();
+            return PreferenceConfiguration.SUNSHINE_PC_MODE.equals(pref.getKey()) && (text == null || text.isEmpty())
+                    ? getString(R.string.sunshine_pc_mode_auto) : text;
+        }
         return pref.getSummary();
     }
 
@@ -619,6 +624,15 @@ public class SettingsPanelDialog extends BaseGameMenuFragmentDialog {
         }
         action(getString(R.string.settings_panel_apply), () -> {
             String value = input.getText().toString().trim();
+            if (PreferenceConfiguration.SUNSHINE_PC_MODE.equals(pref.getKey())) {
+                try {
+                    HostDisplayMode mode = HostDisplayMode.parse(value);
+                    value = mode == null ? "" : mode.toString();
+                } catch (IllegalArgumentException e) {
+                    showInputError(getString(R.string.sunshine_pc_mode_error));
+                    return;
+                }
+            }
             if (resolution) {
                 try {
                     value = SettingsValueParser.parseResolution(value + "x" + heightInput.getText().toString().trim());

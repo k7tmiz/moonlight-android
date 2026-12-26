@@ -1,4 +1,8 @@
 <resources>
     <string name="title_sunshine_gamepad">手机手柄（Sunshine）</string>
-    <string name="summary_sunshine_gamepad">仅适用于 2560×1600、240 Hz 主屏。连接时请求此模式，声音留在电脑，手机自动黑屏并保留按键。按返回键可透视。预览为 1024×640、30 FPS、2 Mbps。主机可覆盖显示设置。</string>
+    <string name="summary_sunshine_gamepad">连接时请求电脑保持自己的显示模式，声音留在电脑，手机自动黑屏并保留按键。按返回键可透视。手机的分辨率、帧率和码率使用上方设置。主机可覆盖显示设置。</string>
+    <string name="title_sunshine_pc_mode">电脑显示模式（手机手柄）</string>
+    <string name="message_sunshine_pc_mode">填写电脑主屏正在使用的分辨率和刷新率，例如 2560x1600x240。留空时自动读取，读取不到会在连接时提示。</string>
+    <string name="sunshine_pc_mode_auto">自动读取</string>
+    <string name="sunshine_pc_mode_error">请按「宽x高x刷新率」填写，例如 2560x1600x240，或留空自动读取</string>
 </resources>

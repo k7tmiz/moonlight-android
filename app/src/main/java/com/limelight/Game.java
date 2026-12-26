@@ -24,7 +24,10 @@ import com.limelight.binding.input.touch.TouchContext;
 import com.limelight.extensions.input.touch.MultiGestureTouchpadExtensionController;
 // EXTENSION DEVELOPMENT [EXT-TOUCHPAD-MULTI-GESTURE] [MODIFIED] END
 import com.limelight.binding.input.virtual_controller.VirtualController;
+import com.limelight.binding.input.virtual_controller.keyboard.EdgeTouchAnchor;
+import com.limelight.binding.input.virtual_controller.keyboard.HostPictureMap;
 import com.limelight.binding.input.virtual_controller.keyboard.HostPointInput;
+import com.limelight.nvstream.http.HostDisplayMode;
 import com.limelight.binding.input.virtual_controller.keyboard.KeyBoardController;
 import com.limelight.binding.input.virtual_controller.keyboard.KeyBoardLayoutController;
 import com.limelight.binding.video.CrashListener;
@@ -1082,6 +1085,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         StreamConfiguration config = new StreamConfiguration.Builder()
                 .setResolution(prefConfig.width, prefConfig.height)
                 .setSunshineGamepad(prefConfig.sunshineGamepad)
+                .setHostDisplayMode(prefConfig.sunshinePcMode)
                 .setLaunchRefreshRate(prefConfig.fps)
                 .setRefreshRate(chosenFrameRate)
                 .setApp(app)
@@ -3180,7 +3184,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private Map<String,SensitivityBean> sensitivityMap=new HashMap<>();
 
     //修改移动的触控灵敏度（通过修改移动的距离实现） 默认使用右半边屏幕的时候开启
-    private float[] getStreamViewRelativeSensitivityXY(MotionEvent event,float normalizedX,float normalizedY,int pointerIndex){
+    private float[] getStreamViewRelativeSensitivityXY(View view,MotionEvent event,float normalizedX,float normalizedY,int pointerIndex){
         float[] normalized=new float[2];
         normalized[0]=normalizedX;
         normalized[1]=normalizedY;
@@ -3201,6 +3205,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             if(!prefConfig.touchSensitivityGlobal&&(bean==null||bean.getStartDownX()<streamView.getWidth()/2f)){
                 return normalized;
             }
+            if(bean==null){
+                return normalized;
+            }
             float dx = 0;
             float dy = 0;
             if(bean.getLastAbsoluteX() !=-1){
@@ -3212,19 +3219,18 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 normalizedY= bean.getLastRelativelyY() +dy;
             }
             if(prefConfig.touchSensitivityRotationAuto){
-                int w = streamView.getWidth();
-                int h = streamView.getHeight();
-                if (normalizedX > w || normalizedX < 0 || normalizedY > h || normalizedY < 0) {
-                    normalizedX -= dx;
-                    normalizedY -= dy;
+                float[] bounds = getPictureBounds(view);
+                if (bounds != null && (normalizedX > bounds[2] || normalizedX < bounds[0]
+                        || normalizedY > bounds[3] || normalizedY < bounds[1])) {
+                    float[] end = normalizeToVideo(view, normalizedX - dx, normalizedY - dy);
                     conn.sendTouchEvent(MoonBridge.LI_TOUCH_EVENT_UP, event.getPointerId(pointerIndex),
-                            normalizedX / w, normalizedY / h,
+                            end[0], end[1],
                             0.5f, 0.5f, 0.5f, (short) 0);
                     conn.sendTouchEvent(MoonBridge.LI_TOUCH_EVENT_DOWN, event.getPointerId(pointerIndex),
                             0.5f, 0.5f,
                             0.5f, 0.5f, 0.5f, (short) 0);
-                    normalizedX = w / 2f + dx;
-                    normalizedY = h / 2f + dy;
+                    normalizedX = (bounds[0] + bounds[2]) / 2f + dx;
+                    normalizedY = (bounds[1] + bounds[3]) / 2f + dy;
 
                 }
             }
@@ -3271,11 +3277,56 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         float normalizedX = event.getX(pointerIndex);
         float normalizedY = event.getY(pointerIndex);
         //开启自定义修改触控灵敏度 并且 数值不为100
-        if(isTouch&&prefConfig.enableTouchSensitivity&&(prefConfig.touchSensitivityX !=100||prefConfig.touchSensitivityY!=100)){
-            float[] normalized=getStreamViewRelativeSensitivityXY(event,normalizedX,normalizedY,pointerIndex);
+        // 黑屏时自动回中也在 100% 灵敏度下生效，滑到画面边缘后可以继续转视角
+        if(isTouch&&prefConfig.enableTouchSensitivity&&(prefConfig.touchSensitivityX !=100||prefConfig.touchSensitivityY!=100
+                ||(prefConfig.touchSensitivityRotationAuto&&isBlackoutModeActive()))){
+            float[] normalized=getStreamViewRelativeSensitivityXY(view,event,normalizedX,normalizedY,pointerIndex);
             normalizedX=normalized[0];
             normalizedY=normalized[1];
+        } else if (isTouch) {
+            float[] anchored = anchorTouchToPicture(view, event, pointerIndex, normalizedX, normalizedY);
+            normalizedX = anchored[0];
+            normalizedY = anchored[1];
         }
+        return normalizeToVideo(view, normalizedX, normalizedY);
+    }
+
+    /** Left, top, right and bottom of the PC picture in the coordinates of a touched view. */
+    private float[] getPictureBounds(View view) {
+        float[] start, end;
+        if (view == streamView) {
+            start = hostPicture.toFrame(0, 0);
+            end = hostPicture.toFrame(1, 1);
+            for (float[] corner : new float[][] {start, end}) {
+                corner[0] *= streamView.getWidth();
+                corner[1] *= streamView.getHeight();
+            }
+        } else {
+            start = hostPointToView(0, 0);
+            end = hostPointToView(1, 1);
+        }
+        return start == null || end == null ? null : new float[] {start[0], start[1], end[0], end[1]};
+    }
+
+    private float[] anchorTouchToPicture(View view, MotionEvent event, int pointerIndex, float x, float y) {
+        int action = event.getActionMasked();
+        int pointerId = event.getPointerId(pointerIndex);
+        if (action == MotionEvent.ACTION_DOWN) {
+            edgeTouchAnchor.clear();
+        }
+        if ((action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN)
+                && isBlackoutModeActive()) {
+            edgeTouchAnchor.begin(pointerId);
+        }
+        float[] bounds = getPictureBounds(view);
+        float[] result = bounds == null ? new float[] {x, y} : edgeTouchAnchor.apply(pointerId, x, y, bounds);
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {
+            edgeTouchAnchor.end(pointerId);
+        }
+        return result;
+    }
+
+    private float[] normalizeToVideo(View view, float normalizedX, float normalizedY) {
         if (mapPointThroughVideoZoom(view, normalizedX, normalizedY, videoZoomInputPoint)) {
             return new float[] { videoZoomInputPoint.x, videoZoomInputPoint.y };
         }
@@ -4670,8 +4721,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 }
                 updatePipAutoEnter();
                 streamLoadingController.onConnectionStarted();
+                HostDisplayMode pcMode = conn == null ? null : conn.getGamepadDisplayMode();
+                hostPicture = pcMode == null ? HostPictureMap.FULL
+                        : new HostPictureMap(prefConfig.width, prefConfig.height, pcMode.width, pcMode.height);
                 if (prefConfig.sunshineGamepad && !isFinishing() && !isDestroyed()) {
-                    logSessionInfo("HOST", "手机手柄，主机请求=" + StreamConfiguration.GAMEPAD_DISPLAY_MODE
+                    logSessionInfo("HOST", "手机手柄，主机请求=" + pcMode
                             + "，预览=" + prefConfig.width + "x" + prefConfig.height + "@" + prefConfig.fps);
                     enterBlackoutMode();
                 }
@@ -5940,6 +5994,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
     }
 
+    // Where the PC picture sits in the video frame; differs from the full frame when the phone
+    // stream and the PC have different aspect ratios.
+    private volatile HostPictureMap hostPicture = HostPictureMap.FULL;
+    private final EdgeTouchAnchor edgeTouchAnchor = new EdgeTouchAnchor();
+
     private final HostPointInput hostPointInput = new HostPointInput(new HostPointInput.Transport() {
         @Override
         public boolean touch(HostPointInput.Phase phase, int pointerId, float x, float y) {
@@ -5953,14 +6012,16 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 case UP: type = MoonBridge.LI_TOUCH_EVENT_UP; break;
                 default: type = MoonBridge.LI_TOUCH_EVENT_CANCEL; break;
             }
-            return conn.sendTouchEvent(type, pointerId, x, y, 0.5f, 0f, 0f,
+            float[] frame = hostPicture.toFrame(x, y);
+            return conn.sendTouchEvent(type, pointerId, frame[0], frame[1], 0.5f, 0f, 0f,
                     MoonBridge.LI_ROT_UNKNOWN) != MoonBridge.LI_ERR_UNSUPPORTED;
         }
 
         @Override
         public void mousePosition(float x, float y) {
             if (conn != null && connected) {
-                conn.sendMousePosition((short) (x * 32767), (short) (y * 32767), (short) 32767, (short) 32767);
+                float[] frame = hostPicture.toFrame(x, y);
+                conn.sendMousePosition((short) (frame[0] * 32767), (short) (frame[1] * 32767), (short) 32767, (short) 32767);
             }
         }
 
@@ -5997,12 +6058,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     public float[] viewToHostPoint(float x, float y) {
         PointF point = new PointF();
         return videoZoomController != null && videoZoomController.mapPointToNormalizedVideo(x, y, point)
-                ? new float[] {point.x, point.y} : null;
+                ? hostPicture.toPicture(point.x, point.y) : null;
     }
 
     public float[] hostPointToView(float x, float y) {
         PointF point = new PointF();
-        return videoZoomController != null && videoZoomController.mapNormalizedVideoToPoint(x, y, point)
+        float[] frame = hostPicture.toFrame(x, y);
+        return videoZoomController != null && videoZoomController.mapNormalizedVideoToPoint(frame[0], frame[1], point)
                 ? new float[] {point.x, point.y} : null;
     }
 
