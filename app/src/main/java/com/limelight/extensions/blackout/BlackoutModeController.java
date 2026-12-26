@@ -34,9 +34,8 @@ import com.limelight.ui.AppDialog;
  * puts its surface above the video surfaces but still behind the window), painted solid black
  * through its SurfaceHolder. The window then keeps its normal transparent punch-hole where the
  * video/black SurfaceViews sit, while the control views (drawn after the black SurfaceView)
- * remain visible in the window layer above it. In ordinary streams the video keeps running
- * behind the black surface, so leaving blackout or peeking is instant. Phone gamepad mode has
- * no picture to uncover and reconnects instead, see {@link GamepadVideoMode}.</p>
+ * remain visible in the window layer above it. No video is decoded meanwhile, so the owner
+ * reconnects to show the picture, see {@link BlackoutVideoMode}.</p>
  *
  * <p>Back opens the peek/exit menu. This controller never intercepts touches.</p>
  */
@@ -46,9 +45,6 @@ public final class BlackoutModeController {
 
         /** @return true for content children that must stay visible above the black layer. */
         boolean isControlLayer(View child);
-
-        /** @return true if the host reconnects to show the picture instead of uncovering it. */
-        boolean peekByReconnecting();
     }
 
     public static final long PEEK_DURATION_MS = 3000L;
@@ -56,17 +52,16 @@ public final class BlackoutModeController {
 
     private final Activity activity;
     private final Host host;
+    private final Runnable peekRequester;
     private final Runnable exitRequester;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean active;
     private AlertDialog menu;
-    private final Runnable endPeekRunnable = this::endPeek;
 
     private SurfaceView blackSurfaceView;
     private Vibrator vibrator;
-    private boolean peekActive;
     private final Runnable retryBlackFrame = () -> {
-        if (active && !peekActive && blackSurfaceView.getHolder().getSurface().isValid()) {
+        if (active && blackSurfaceView.getHolder().getSurface().isValid()) {
             drawBlackSurface(blackSurfaceView.getHolder(), false);
         }
     };
@@ -89,9 +84,11 @@ public final class BlackoutModeController {
         }
     };
 
-    public BlackoutModeController(Activity activity, Host host, Runnable exitRequester) {
+    public BlackoutModeController(Activity activity, Host host, Runnable peekRequester,
+                                  Runnable exitRequester) {
         this.activity = activity;
         this.host = host;
+        this.peekRequester = peekRequester;
         this.exitRequester = exitRequester;
     }
 
@@ -103,8 +100,8 @@ public final class BlackoutModeController {
         if (!active || activity.isFinishing() || (menu != null && menu.isShowing())) {
             return;
         }
-        menu = AppDialog.showMessage(activity, "黑屏模式", "再次按返回键可关闭菜单。",
-                "退出黑屏", exitRequester, "透视 3 秒", this::startPeek, false);
+        menu = AppDialog.showMessage(activity, "黑屏模式", "透视和退出需要重新连接，等待几秒。再次按返回键可关闭菜单。",
+                "退出黑屏", exitRequester, "透视 3 秒", peekRequester, false);
         if (menu != null) {
             host.logBlackout("menu=open");
             menu.setOnDismissListener(dialog -> {
@@ -151,23 +148,17 @@ public final class BlackoutModeController {
         blackSurfaceView.setVisibility(View.VISIBLE);
 
         active = true;
-        peekActive = false;
-        handler.removeCallbacks(endPeekRunnable);
         host.logBlackout("layer=attached index=" + insertIndex);
     }
 
     public void exit() {
-        handler.removeCallbacks(endPeekRunnable);
         handler.removeCallbacks(retryBlackFrame);
         active = false;
         if (menu != null) {
             menu.dismiss();
             menu = null;
         }
-        peekActive = false;
         if (blackSurfaceView != null) {
-            // Removing the SurfaceView destroys its surface; the video SurfaceView never
-            // noticed blackout, so the live picture is visible again immediately.
             blackSurfaceView.setVisibility(View.INVISIBLE);
             if (blackSurfaceView.getParent() instanceof ViewGroup) {
                 ((ViewGroup) blackSurfaceView.getParent()).removeView(blackSurfaceView);
@@ -253,35 +244,5 @@ public final class BlackoutModeController {
             isControlLayer[i] = child != blackSurfaceView && host.isControlLayer(child);
         }
         return BlackoutLayerPlacement.findInsertIndex(isControlLayer);
-    }
-
-    private void startPeek() {
-        if (!isActive() || host.peekByReconnecting()) {
-            return;
-        }
-        handler.removeCallbacks(endPeekRunnable);
-        peekActive = true;
-        if (blackSurfaceView != null) {
-            // Hiding the black SurfaceView exposes the still-running video surface below.
-            blackSurfaceView.setVisibility(View.INVISIBLE);
-        }
-        handler.postDelayed(endPeekRunnable, PEEK_DURATION_MS);
-        host.logBlackout("peek=start durationMs=" + PEEK_DURATION_MS);
-    }
-
-    private void endPeek() {
-        handler.removeCallbacks(endPeekRunnable);
-        if (!peekActive) {
-            return;
-        }
-        peekActive = false;
-        if (!isActive()) {
-            return;
-        }
-        if (blackSurfaceView != null) {
-            // Showing it recreates the surface; surfaceCreated redraws it solid black.
-            blackSurfaceView.setVisibility(View.VISIBLE);
-        }
-        host.logBlackout("peek=end");
     }
 }

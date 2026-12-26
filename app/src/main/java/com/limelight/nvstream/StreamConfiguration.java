@@ -15,6 +15,8 @@ public class StreamConfiguration {
     private NvApp app;
     private int width, height;
     private int refreshRate;
+    // Non-null when the received video differs from the mode requested at launch.
+    private int[] videoOverride;
     // HTTP launch/resume describes the PC panel; null reads it from the PC. RTSP uses the phone settings.
     private HostDisplayMode hostDisplayMode;
     private boolean sunshineGamepad;
@@ -59,6 +61,12 @@ public class StreamConfiguration {
             return this;
         }
         
+        /** Shrinks only the received video. The launch request, and so the PC display, is unaffected. */
+        public StreamConfiguration.Builder setVideoOverride(int width, int height, int fps) {
+            config.videoOverride = new int[] {width, height, fps};
+            return this;
+        }
+
         public StreamConfiguration.Builder setRefreshRate(int refreshRate) {
             config.refreshRate = refreshRate;
             return this;
@@ -218,6 +226,12 @@ public class StreamConfiguration {
 
     public HostDisplayMode getHostDisplayMode() {
         return hostDisplayMode;
+    }
+
+    /** @return width, height and frame rate of the received video */
+    public int[] getVideoMode(int negotiatedWidth, int negotiatedHeight) {
+        return videoOverride != null ? videoOverride.clone()
+                : new int[] {negotiatedWidth, negotiatedHeight, refreshRate};
     }
 
     public int getLaunchRefreshRate() {

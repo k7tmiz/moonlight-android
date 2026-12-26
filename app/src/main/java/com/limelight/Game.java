@@ -48,7 +48,7 @@ import com.limelight.extensions.keyboard.ImeKeyboardExtensionController;
 // EXTENSION DEVELOPMENT [EXT-IME-ACCESSORY-BAR] [MODIFIED] END
 // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] BEGIN
 import com.limelight.extensions.blackout.BlackoutModeController;
-import com.limelight.extensions.blackout.GamepadVideoMode;
+import com.limelight.extensions.blackout.BlackoutVideoMode;
 import com.limelight.binding.input.virtual_controller.keyboard.keyBoardVirtualControllerElement;
 // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
 import com.limelight.stereo3d.Stereo3dOutputLayout;
@@ -195,9 +195,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         PerfOverlayListener, UsbDriverService.UsbDriverStateListener, View.OnKeyListener{
     private static final float EXTERNAL_TOUCHPAD_SCROLL_FACTOR = 0.15f;
     private static final int REQUEST_RECORD_AUDIO_PERMISSION = 1001;
-    private static final String EXTRA_GAMEPAD_VIDEO = "GamepadVideoMode";
+    // Controls changed while streaming, kept when the page is recreated to reconnect.
+    private static final String EXTRA_MOUSE_MODE = "SessionMouseMode";
+    private static final String EXTRA_SHOW_GAMEPAD = "SessionShowGamepad";
+    private static final String EXTRA_SHOW_KEYS = "SessionShowKeys";
+    private static final String EXTRA_BLACKOUT_VIDEO = "BlackoutVideoMode";
     // The peek normally ends shortly after its first frame; this covers a frame that never comes.
-    private static final long GAMEPAD_PEEK_TIMEOUT_MS = 10_000L;
+    private static final long PEEK_TIMEOUT_MS = 10_000L;
     private static final String EXTRA_BACKGROUND_RECONNECT_ATTEMPT = "BackgroundReconnectAttempt";
     private static final int MAX_BACKGROUND_RECONNECT_ATTEMPTS = 3;
     private static final long BACKGROUND_RECONNECT_GRACE_MS = 10_000L;
@@ -505,11 +509,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private volatile boolean pendingBackgroundReconnect;
     private boolean backgroundReconnectCleanupComplete;
     private volatile boolean restartingForBackgroundReconnect;
-    // Null outside phone gamepad mode, and for remote play sessions that cannot be recreated.
-    private GamepadVideoMode gamepadVideo;
-    private boolean gamepadRestartReady;
-    private volatile boolean gamepadPeekVisible;
-    private final Runnable endGamepadPeek = () -> restartGamepadVideo(GamepadVideoMode.CONTROL);
+    // Null for remote play sessions, which cannot be recreated and so have no blackout.
+    private BlackoutVideoMode videoMode;
+    private boolean videoRestartReady;
+    private volatile boolean peekVisible;
+    private final Runnable endPeek = () -> restartWithVideo(BlackoutVideoMode.CONTROL);
     private int pendingBackgroundReconnectErrorCode;
     private DisplayManager externalDisplayManager;
     private boolean externalDisplayListenerRegistered;
@@ -618,6 +622,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // Read the stream preferences
         prefConfig = PreferenceConfiguration.readPreferences(this);
         prefConfig.applyGamepadPreview();
+        prefConfig.onscreenController = getIntent().getBooleanExtra(
+                EXTRA_SHOW_GAMEPAD, prefConfig.onscreenController);
+        prefConfig.enableKeyboard = getIntent().getBooleanExtra(
+                EXTRA_SHOW_KEYS, prefConfig.enableKeyboard);
         appName = getIntent().getStringExtra(EXTRA_APP_NAME);
         pcName = getIntent().getStringExtra(EXTRA_PC_NAME);
         hostPlatform = HostPlatform.fromWireValue(getIntent().getStringExtra(EXTRA_HOST_PLATFORM));
@@ -646,9 +654,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     R.string.stream_background_reconnecting,
                     backgroundReconnectAttempt,
                     MAX_BACKGROUND_RECONNECT_ATTEMPTS));
-            if (backgroundReconnectAttempt == 1 && getIntent().hasExtra(EXTRA_GAMEPAD_VIDEO)) {
-                streamLoadingController.showPreparing(getGamepadVideoMessage(
-                        GamepadVideoMode.fromName(getIntent().getStringExtra(EXTRA_GAMEPAD_VIDEO))));
+            if (backgroundReconnectAttempt == 1 && getIntent().hasExtra(EXTRA_BLACKOUT_VIDEO)) {
+                streamLoadingController.showPreparing(getVideoModeMessage(
+                        getSavedVideoMode()));
             }
         }
         tombstonePrefs = Game.this.getSharedPreferences("DecoderTombstone", 0);
@@ -921,8 +929,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         String remoteRequest = getIntent().getStringExtra(EXTRA_REMOTE_PLAY);
         boolean remotePlay = remoteRequest != null;
         tailcatSession = remotePlay;
-        if (prefConfig.sunshineGamepad && !remotePlay) {
-            gamepadVideo = GamepadVideoMode.fromName(getIntent().getStringExtra(EXTRA_GAMEPAD_VIDEO));
+        if (!remotePlay) {
+            videoMode = getSavedVideoMode();
         }
         if (remotePlay) {
             if (serverCert != null && RemotePlayBridge.HOST.equals(host)) {
@@ -1025,9 +1033,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             if (prefConfig.sunshineGamepad) {
                 runOnUiThread(this::checkGamepadDisplay);
             }
-            if (gamepadVideo == GamepadVideoMode.PEEK) {
-                gamepadPeekVisible = true;
-                scheduleGamepadPeekEnd(BlackoutModeController.PEEK_DURATION_MS);
+            if (videoMode == BlackoutVideoMode.PEEK) {
+                peekVisible = true;
+                schedulePeekEnd(BlackoutModeController.PEEK_DURATION_MS);
             }
             if (controllerHandler != null) {
                 controllerHandler.notifyStreamReady();
@@ -1103,16 +1111,14 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }
         }
 
-        // prefConfig keeps the user's quality, so the layout is the same with and without a picture.
-        int[] videoSize = getVideoSize();
-        StreamConfiguration config = new StreamConfiguration.Builder()
-                .setResolution(videoSize[0], videoSize[1])
+        StreamConfiguration.Builder configBuilder = new StreamConfiguration.Builder()
+                .setResolution(prefConfig.width, prefConfig.height)
                 .setSunshineGamepad(prefConfig.sunshineGamepad)
                 .setHostDisplayMode(prefConfig.sunshinePcMode)
                 .setLaunchRefreshRate(prefConfig.fps)
-                .setRefreshRate(isControlVideo() ? GamepadVideoMode.CONTROL_FPS : chosenFrameRate)
+                .setRefreshRate(chosenFrameRate)
                 .setApp(app)
-                .setBitrate(isControlVideo() ? GamepadVideoMode.CONTROL_BITRATE_KBPS : prefConfig.bitrate)
+                .setBitrate(isControlVideo() ? BlackoutVideoMode.CONTROL_BITRATE_KBPS : prefConfig.bitrate)
                 .setEnableSops(prefConfig.enableSops)
                 .enableLocalAudioPlayback(prefConfig.playHostAudio)
                 .setMaxPacketSize(remotePlay ? 1024 : 1392)
@@ -1129,8 +1135,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 .setControlStreamRttToleranceMs(prefConfig.touchStutterCompatibility ? 10 : 0)
                 .setUsbIpMode(!remotePlay && prefConfig.usbIpMode)
                 .setPersistGamepadsAfterDisconnect(!prefConfig.multiController)
-                .setHostPlatform(hostPlatform)
-                .build();
+                .setHostPlatform(hostPlatform);
+        if (isControlVideo()) {
+            int[] videoSize = getVideoSize();
+            configBuilder.setVideoOverride(videoSize[0], videoSize[1], BlackoutVideoMode.CONTROL_FPS);
+        }
+        StreamConfiguration config = configBuilder.build();
 
         streamReqBean=new StreamReqBean();
         streamReqBean.setAppName(appName);
@@ -1208,7 +1218,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 //        }
         //鼠标触控模式
         String mouseModel=PreferenceManager.getDefaultSharedPreferences(this).getString("mouse_model_list_axi", "0");
-        switchMouseModel(Integer.parseInt(mouseModel));
+        switchMouseModel(getIntent().getIntExtra(EXTRA_MOUSE_MODE, Integer.parseInt(mouseModel)));
 
         if (prefConfig.onscreenController) {
             // create virtual onscreen controller
@@ -2497,7 +2507,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             scheduleBackgroundInputRestore();
         }
         maybeStartBackgroundReconnect();
-        recreateForGamepadVideo();
+        recreateForVideoMode();
     }
 
     @Override
@@ -4748,15 +4758,18 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 HostDisplayMode pcMode = conn == null ? null : conn.getGamepadDisplayMode();
                 hostPicture = pcMode == null ? HostPictureMap.FULL
                         : new HostPictureMap(getVideoSize()[0], getVideoSize()[1], pcMode.width, pcMode.height);
-                if (prefConfig.sunshineGamepad && !isFinishing() && !isDestroyed()) {
+                if (prefConfig.sunshineGamepad) {
                     logSessionInfo("HOST", "手机手柄，主机请求=" + pcMode
                             + "，手机画面=" + getVideoSize()[0] + "x" + getVideoSize()[1]
-                            + "，模式=" + gamepadVideo);
-                    if (gamepadVideo == null || isControlVideo()) {
-                        enterBlackoutMode();
-                    } else if (gamepadVideo == GamepadVideoMode.PEEK && !gamepadPeekVisible) {
-                        scheduleGamepadPeekEnd(GAMEPAD_PEEK_TIMEOUT_MS);
+                            + "，模式=" + videoMode);
+                    if (videoMode == null) {
+                        showBlackoutUnavailable();
                     }
+                }
+                if (isControlVideo() && !isDestroyed()) {
+                    enterBlackoutMode();
+                } else if (videoMode == BlackoutVideoMode.PEEK && !peekVisible) {
+                    schedulePeekEnd(PEEK_TIMEOUT_MS);
                 }
 
                 // Hide the mouse cursor after a short delay so pointer capture
@@ -5899,17 +5912,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                         public boolean isControlLayer(View child) {
                             return isBlackoutControlLayer(child);
                         }
-
-                        @Override
-                        public boolean peekByReconnecting() {
-                            if (!isControlVideo()) {
-                                return false;
-                            }
-                            restartGamepadVideo(GamepadVideoMode.PEEK);
-                            return true;
-                        }
                     },
-                    this::leaveBlackoutMode);
+                    () -> restartWithVideo(BlackoutVideoMode.PEEK),
+                    () -> restartWithVideo(BlackoutVideoMode.FULL));
         }
         return blackoutModeController;
     }
@@ -5919,43 +5924,46 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     public void toggleBlackoutMode() {
-        if (isBlackoutModeActive()) {
-            leaveBlackoutMode();
-        }
-        else if (gamepadVideo != null && !isControlVideo()) {
-            restartGamepadVideo(GamepadVideoMode.CONTROL);
-        }
-        else {
-            enterBlackoutMode();
+        if (videoMode == null) {
+            showBlackoutUnavailable();
+        } else {
+            restartWithVideo(isControlVideo() ? BlackoutVideoMode.FULL : BlackoutVideoMode.CONTROL);
         }
     }
 
-    /** The user wants the picture back; without one being decoded that takes a reconnect. */
-    private void leaveBlackoutMode() {
-        if (isControlVideo()) {
-            restartGamepadVideo(GamepadVideoMode.FULL);
-        } else {
-            exitBlackoutMode();
-        }
+    private void showBlackoutUnavailable() {
+        Toast.makeText(this, "远程串流暂不支持黑屏模式", Toast.LENGTH_SHORT).show();
+    }
+
+    /** Phone gamepad streams start in blackout, others with the picture. */
+    private BlackoutVideoMode getSavedVideoMode() {
+        return BlackoutVideoMode.fromName(getIntent().getStringExtra(EXTRA_BLACKOUT_VIDEO),
+                prefConfig.sunshineGamepad ? BlackoutVideoMode.CONTROL : BlackoutVideoMode.FULL);
+    }
+
+    private void saveSessionControls() {
+        getIntent().putExtra(EXTRA_MOUSE_MODE, currentMouseMode);
+        getIntent().putExtra(EXTRA_SHOW_GAMEPAD, prefConfig.onscreenController);
+        getIntent().putExtra(EXTRA_SHOW_KEYS, prefConfig.enableKeyboard);
     }
 
     private boolean isControlVideo() {
-        return gamepadVideo == GamepadVideoMode.CONTROL;
+        return videoMode == BlackoutVideoMode.CONTROL;
     }
 
     /** @return the size requested from the host, which is tiny while the phone shows no picture */
     private int[] getVideoSize() {
-        return isControlVideo() ? GamepadVideoMode.controlSize(prefConfig.width, prefConfig.height)
+        return isControlVideo() ? BlackoutVideoMode.controlSize(prefConfig.width, prefConfig.height)
                 : new int[] {prefConfig.width, prefConfig.height};
     }
 
-    private void scheduleGamepadPeekEnd(long delayMs) {
-        backgroundReconnectHandler.removeCallbacks(endGamepadPeek);
-        backgroundReconnectHandler.postDelayed(endGamepadPeek, delayMs);
+    private void schedulePeekEnd(long delayMs) {
+        backgroundReconnectHandler.removeCallbacks(endPeek);
+        backgroundReconnectHandler.postDelayed(endPeek, delayMs);
     }
 
-    private void restartGamepadVideo(GamepadVideoMode mode) {
-        backgroundReconnectHandler.removeCallbacks(endGamepadPeek);
+    private void restartWithVideo(BlackoutVideoMode mode) {
+        backgroundReconnectHandler.removeCallbacks(endPeek);
         if (!connected || isFinishing() || isQuitSteamingFlag || pendingBackgroundReconnect
                 || restartingForBackgroundReconnect) {
             return;
@@ -5963,36 +5971,53 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // Reuse the background reconnect state: it ignores callbacks of the old connection, and a
         // failed attempt is retried before an error is shown.
         restartingForBackgroundReconnect = true;
-        getIntent().putExtra(EXTRA_GAMEPAD_VIDEO, mode.name());
+        leaveControllerEditMode();
+        saveSessionControls();
+        getIntent().putExtra(EXTRA_BLACKOUT_VIDEO, mode.name());
         getIntent().putExtra(EXTRA_BACKGROUND_RECONNECT_ATTEMPT, 1);
         logSessionInfo("CONNECT", "切换手机画面，模式=" + mode);
-        if (isBlackoutModeActive()) {
-            exitBlackoutMode(false);
-        }
+        exitBlackoutMode(false);
         if (grabbedInput) {
             setInputGrabState(false);
         }
-        streamLoadingController.showPreparing(getGamepadVideoMessage(mode));
+        streamLoadingController.showPreparing(getVideoModeMessage(mode));
         decoderRenderer.prepareForStop();
         stopConnection(() -> {
-            gamepadRestartReady = true;
-            recreateForGamepadVideo();
+            videoRestartReady = true;
+            recreateForVideoMode();
         });
     }
 
-    private static String getGamepadVideoMessage(GamepadVideoMode mode) {
-        return mode == GamepadVideoMode.CONTROL ? "正在切换到黑屏操控…" : "正在切换到正常画质…";
+    private static String getVideoModeMessage(BlackoutVideoMode mode) {
+        return mode == BlackoutVideoMode.CONTROL ? "正在切换到黑屏操控…" : "正在切换到正常画质…";
     }
 
     // Leaving the app while the old connection closes postpones this until it is visible again.
-    private void recreateForGamepadVideo() {
-        if (gamepadRestartReady && activityResumed && !isFinishing() && !isQuitSteamingFlag) {
-            gamepadRestartReady = false;
+    private void recreateForVideoMode() {
+        if (videoRestartReady && activityResumed && !isFinishing() && !isQuitSteamingFlag) {
+            videoRestartReady = false;
             recreate();
         }
     }
 
-    public void enterBlackoutMode() {
+    private void leaveControllerEditMode() {
+        if (virtualController != null) {
+            KeyBoardController.ControllerMode mode = virtualController.getControllerMode();
+            if (mode != KeyBoardController.ControllerMode.NONE
+                    && mode != KeyBoardController.ControllerMode.Active) {
+                virtualController.switchMode(KeyBoardController.ControllerMode.Active);
+            }
+        }
+        if (keyBoardController != null) {
+            KeyBoardController.ControllerMode mode = keyBoardController.getControllerMode();
+            if (mode != KeyBoardController.ControllerMode.NONE
+                    && mode != KeyBoardController.ControllerMode.Active) {
+                keyBoardController.switchMode(KeyBoardController.ControllerMode.Active);
+            }
+        }
+    }
+
+    private void enterBlackoutMode() {
         if (isFinishing() || isBlackoutModeActive()) {
             return;
         }
@@ -6011,20 +6036,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // Leave any controller edit mode (move/resize/disable panels) before blacking out:
         // those panel views are added after the key elements and would otherwise stay visible
         // and clickable above the black layer, and buttons would drag instead of sending input.
-        if (virtualController != null) {
-            KeyBoardController.ControllerMode mode = virtualController.getControllerMode();
-            if (mode != KeyBoardController.ControllerMode.NONE
-                    && mode != KeyBoardController.ControllerMode.Active) {
-                virtualController.switchMode(KeyBoardController.ControllerMode.Active);
-            }
-        }
-        if (keyBoardController != null) {
-            KeyBoardController.ControllerMode mode = keyBoardController.getControllerMode();
-            if (mode != KeyBoardController.ControllerMode.NONE
-                    && mode != KeyBoardController.ControllerMode.Active) {
-                keyBoardController.switchMode(KeyBoardController.ControllerMode.Active);
-            }
-        }
+        leaveControllerEditMode();
         emitTimingStats();
         cancelTouchesForBlackout();
         getBlackoutModeController().enter();
@@ -6049,7 +6061,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         logSessionInfo("INPUT", "黑屏模式开启");
     }
 
-    public void exitBlackoutMode() {
+    private void exitBlackoutMode() {
         exitBlackoutMode(true);
     }
 
@@ -6568,6 +6580,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         pendingBackgroundReconnect = false;
         restartingForBackgroundReconnect = true;
         getIntent().putExtra(EXTRA_BACKGROUND_RECONNECT_ATTEMPT, nextAttempt);
+        getIntent().putExtra(EXTRA_MOUSE_MODE, currentMouseMode);
         streamLoadingController.showPreparing(getString(
                 R.string.stream_background_reconnecting,
                 nextAttempt,

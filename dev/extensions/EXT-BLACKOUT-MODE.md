@@ -2,7 +2,7 @@
 
 ## 手机手柄与普通黑屏
 
-「显示 → 视频参数 → 手机手柄（Sunshine）」在建立连接前生效。普通串流仍可在游戏菜单手动开启黑屏，此时只切换手机显示，不重新协商电脑显示模式。
+「显示 → 视频参数 → 手机手柄（Sunshine）」在建立连接前生效。连接后自动进入黑屏。普通串流可在游戏菜单手动开启，两者使用同一种黑屏。
 
 - 手柄模式仅修改 Game 会话里的偏好副本。画面使用系统直出，分辨率、帧率和码率沿用用户设置。手机默认静音，电脑播放声音。原来的按键布局、摇杆、触控及鼠标模式继续生效。
 - NvConnection 在启动或恢复前检查 Sunshine 标识。NvHTTP 两条路径共用 HTTP 请求参数，mode 取自 HostDisplayMode，customScreenMode=0，useVdd=0。RTSP 的手机画面宽高、帧率和码率独立传入 MoonBridge。退出黑屏或透视会重连手机画面，每次仍请求同一个电脑显示模式。
@@ -11,16 +11,18 @@
 
 ## 只传操作的黑屏
 
-GamepadVideoMode 决定手柄模式下手机接收的画面，保存在 Game 的 Intent 中。CONTROL 是默认值，请求长边 640、10 FPS、500 Kbps 的画面，MediaCodecDecoderRenderer 的 discardVideo 让它不创建解码器并丢弃所有帧。PEEK 和 FULL 使用用户设置的画质。
+BlackoutVideoMode 决定手机接收的画面，保存在 Game 的 Intent 中。CONTROL 是黑屏，请求长边 640、10 FPS、500 Kbps 的画面，MediaCodecDecoderRenderer 的 discardVideo 让它不创建解码器并丢弃所有帧。PEEK 和 FULL 使用用户设置的画质。手柄模式默认 CONTROL，普通串流默认 FULL。
 
+- 极小尺寸只通过 StreamConfiguration.setVideoOverride 传给 MoonBridge.startConnection。width、height 和 refreshRate 保留用户设置，供 launch 的 mode 和虚拟显示器参数使用，否则普通串流进入黑屏会把电脑切到 640 像素。
+- 重建页面前把鼠标触控模式、虚拟手柄和按键的显示状态写入 Intent，重建后恢复。
 - 不能改成完全没有视频的 control-only 会话。杂鱼版 d1bf615 和 v2026.1226 都只在采集线程中发布 touch_port，input.cpp 的 client_to_touchport 没有它就会丢弃触控和绝对鼠标输入。
 - 极小画面与用户设置的画面比例相同，prefConfig 保留用户设置，因此布局和触控换算在各模式间一致。HostPictureMap 使用实际请求的尺寸。
 - 切换时先停止旧连接，再用 recreate() 重建页面并恢复会话，复用后台回连的状态和重试。透视从首帧显示后计 3 秒，10 秒内没有首帧也会切回。切换途中离开应用，会等回到前台再重建。
-- CONTROL 没有画面，因此不自动进入画中画。远程串流的隧道不能随页面重建，gamepadVideo 为 null，沿用普通黑屏。
+- CONTROL 没有画面，因此不自动进入画中画。远程串流的隧道不能随页面重建，videoMode 为 null，不提供黑屏。
 
 ## 黑层与输入
 
-BlackoutModeController 保留 k.10 的媒体叠加 SurfaceView。BlackoutLayerPlacement 将它放在视频之上、第一层自定义控制视图之前。创建或调整大小时提交黑帧，失败后仅重试一次。临时透视隐藏黑层 3 秒，结束后重建黑层。退出、断开和销毁时清理对话框与计时器。进入画中画前退出黑屏。
+BlackoutModeController 保留 k.10 的媒体叠加 SurfaceView。BlackoutLayerPlacement 将它放在视频之上、第一层自定义控制视图之前。创建或调整大小时提交黑帧，失败后仅重试一次。黑层只负责显示纯黑，透视和退出由 Game 重连完成。退出、断开和销毁时清理对话框与计时器。进入画中画前退出黑屏。
 
 返回键打开菜单，再次返回关闭菜单。启用了 ESC 打开游戏菜单的外接键盘也可用 ESC 打开黑屏菜单。黑层不接收触摸，移除了 Activity 的黑屏手势拦截。按键、摇杆和全键盘依赖 Android 分发，命中震动跟随「按键震动」。空白区走现有背景触摸处理，保留禁用触控选项。黑屏时暂停多指键盘快捷操作、虚拟鼠标浮层和视频缩放。
 
@@ -36,12 +38,12 @@ GameMenuQuickBean 的 btnType=6 保存归一化的 pointX、pointY 和 pointDrag
 ## 设备回归检查
 
 1. 在 Windows 记下主屏的分辨率和刷新率。启用手柄模式，分别测试与电脑比例相同和不同的手机分辨率，检查首次启动和恢复会话。核对 Sunshine 的 Desktop resolution、Display refresh rate 以及 clientViewport。手机 HOST 只代表请求值。
-2. 在持续运动的游戏中检查黑底、按键与摇杆。返回后透视，确认实时画面在 3 秒后重新变黑。再次透视期间退出，确认旧计时器不会遮住视频。测试切后台、回前台和断开。
+2. 在持续运动的游戏中检查黑底、按键与摇杆。返回后透视，确认实时画面在 3 秒后重新变黑。透视期间从游戏菜单切换黑屏，确认只重连一次。普通串流进入黑屏后，确认电脑分辨率没有变成 640 像素，触控模式和按键显示状态不变。测试切后台、回前台和断开。
 3. 同一鼠标模式下分别测试映射触控板、空白区拖动、按住摇杆同时拖动、第三指加入和取消。再切换到原生多点触摸重复测试。对照亮屏操作，不强制将原生触摸转成鼠标相对移动。
 4. 单独记录电脑与手机同时停顿的时间，按连接与断开时间估算两端时钟差。结合游戏帧时间、Sunshine 采集与编码事件、手机接收和输出间隔判断。单个低帧率样本或手工标记无法确定原因。
 
 开启串流日志可查看以下事件。日志不记录触点坐标。
 
-- BLACKOUT 记录黑层创建、提交、重试、销毁和透视。posted 表示提交成功，屏幕合成结果需实机检查。
+- BLACKOUT 记录黑层创建、提交、重试和销毁。CONNECT 记录画面模式切换。posted 表示提交成功，屏幕合成结果需实机检查。
 - TOUCH_INPUT 记录事件时间、处理延迟及各路径的按下、移动和取消次数。MAPPED 是自定义控件，NATIVE、MOUSE、GESTURE_PAD 是直接触摸的不同处理路径。DISABLED 和 UNGRABBED 标记禁用触控和未抓取输入。计数仅反映客户端处理，不能证明主机收到输入。
 - FRAME_TIMING 记录完成帧的首包接收间隔、组帧时间、进入解码回调间隔及向 Surface 输出间隔的最大值。输出到 Surface 后还要经过屏幕合成。各项最大值可能来自不同帧。

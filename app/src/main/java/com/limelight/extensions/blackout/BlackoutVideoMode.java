@@ -1,10 +1,10 @@
 package com.limelight.extensions.blackout;
 
 /**
- * Video received in phone gamepad mode. Sunshine only positions touches while it captures the
+ * Video received by the phone. Sunshine only positions touches while it captures the
  * screen, so blackout keeps a tiny stream that the phone discards without decoding.
  */
-public enum GamepadVideoMode {
+public enum BlackoutVideoMode {
     /** Blackout: tiny stream, never decoded. */
     CONTROL,
     /** The user's own quality for a few seconds, then back to {@link #CONTROL}. */
@@ -16,14 +16,14 @@ public enum GamepadVideoMode {
     public static final int CONTROL_BITRATE_KBPS = 500;
     private static final int CONTROL_LONG_SIDE = 640;
 
-    /** @return the saved mode; a new stream starts in blackout */
-    public static GamepadVideoMode fromName(String name) {
-        for (GamepadVideoMode mode : values()) {
+    /** @return the saved mode, or the given one for a new stream */
+    public static BlackoutVideoMode fromName(String name, BlackoutVideoMode initial) {
+        for (BlackoutVideoMode mode : values()) {
             if (mode.name().equals(name)) {
                 return mode;
             }
         }
-        return CONTROL;
+        return initial;
     }
 
     /** @return width and height with the phone stream's shape, so touches map the same way */
