@@ -183,6 +183,9 @@ jobs:
             gh release create "$TAG" --title "$TITLE" --notes "$NOTES" --latest --target "$GITHUB_SHA"
           fi
           gh release upload "$TAG" dist/moonlight-k7tmiz-debug.apk --clobber
+          # 编辑已有 Release 不会移动标签；不更新的话，GitHub 自动附带的 Source code 会停在旧提交。
+          # 直接移动标签，不要先删再建：删掉标签会让 Release 变回草稿。
+          gh api --method PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}" -f sha="$GITHUB_SHA" -F force=true --silent
 
       - name: Publish tagged release
         if: startsWith(github.ref, 'refs/tags/v')

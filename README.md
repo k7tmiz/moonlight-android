@@ -113,7 +113,7 @@ APK 输出到 `app/build/outputs/apk/nonRoot/debug/`；单元测试（含黑屏�
   1. `app/build.gradle`：`versionName`、`versionCode`、`AXI_CODE`
   2. `update.json`：`data.latest` 的 `code` / `versionName` / `desc`，并在 `data.history` 增加一条同版本记录（应用内「检查更新 / 版本日志」读它）
   3. `CHANGELOG.md`：增加 `## v<versionName>` 小节
-- **GitHub Release**：workflow 自动把 `update.json` 里的更新日志写进 Release 说明（含版本号、versionCode、提交、构建时间、固定签名说明）；`master` 推送更新滚动 `latest` Release，推 `v*` 标签生成对应正式 Release。
+- **GitHub Release**：workflow 自动把 `update.json` 里的更新日志写进 Release 说明（含版本号、versionCode、提交、构建时间、固定签名说明）；`master` 推送更新滚动 `latest` Release，并把 `latest` 标签移到这次的提交，让自动附带的 Source code 对应同一提交（GitHub 的压缩包不含子模块 `moonlight-common-c`，完整源码请用 `git clone --recursive`）；推 `v*` 标签生成对应正式 Release。
 - **合并上游**：`git fetch upstream && git merge upstream/master`。冲突时 `app/build.gradle` 用新的原版版本号并把 `-k.` 序号置 1，`versionCode` 按当天日期重新生成，同时更新 `update.json` 与 `CHANGELOG.md`（注明基于的新原版）。
 
 ## 与上游同步
