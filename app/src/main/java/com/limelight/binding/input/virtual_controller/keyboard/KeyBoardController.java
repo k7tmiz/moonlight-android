@@ -359,6 +359,8 @@ public class KeyBoardController {
     }
 
     private List<GameMenuQuickBean> beanList=new ArrayList<>();
+    // The layout as last read from or written to its file
+    private String savedLayout="[]";
 
 
     private void addItem(GameMenuQuickBean bean){
@@ -448,6 +450,7 @@ public class KeyBoardController {
             GameMenuQuickBean[] beans=new Gson().fromJson(res,GameMenuQuickBean[].class);
             Collections.addAll(beanList, beans);
         }
+        savedLayout=new Gson().toJson(beanList);
         LimeLog.info("axi->"+getControllerMode());
         if(getControllerMode()==ControllerMode.Active&& beanList.isEmpty()){
             if(fileName.endsWith("_1.txt")&&!prefConfig.autoScreenOrientation){
@@ -631,9 +634,23 @@ public class KeyBoardController {
         beanList.get(currentIndex).setmTop(layoutParams.topMargin);
     }
 
+    /** @return true if edits that would be lost with this page have been saved */
+    public boolean saveUnsavedLayout(){
+        String layout=new Gson().toJson(beanList);
+        if(layout.equals(savedLayout) || !FileUriUtils.saveKeyBoardJson(context,fileName,layout)){
+            return false;
+        }
+        LimeLog.info("axi->自动保存："+fileName);
+        savedLayout=layout;
+        return true;
+    }
+
     private void save(){
         LimeLog.info("axi->保存："+fileName);
-        FileUriUtils.saveKeyBoardJson(context,fileName,new Gson().toJson(beanList));
+        String layout=new Gson().toJson(beanList);
+        if(FileUriUtils.saveKeyBoardJson(context,fileName,layout)){
+            savedLayout=layout;
+        }
         this.currentMode=ControllerMode.Active;
         buttonConfigure.setVisibility(View.GONE);
         lv_left_view.setVisibility(View.GONE);

@@ -196,9 +196,24 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private static final float EXTERNAL_TOUCHPAD_SCROLL_FACTOR = 0.15f;
     private static final int REQUEST_RECORD_AUDIO_PERMISSION = 1001;
     // Controls changed while streaming, kept when the page is recreated to reconnect.
-    private static final String EXTRA_MOUSE_MODE = "SessionMouseMode";
-    private static final String EXTRA_SHOW_GAMEPAD = "SessionShowGamepad";
-    private static final String EXTRA_SHOW_KEYS = "SessionShowKeys";
+    private static final String EXTRA_SESSION_CONTROLS = "SessionControls";
+    private static final String CONTROL_MOUSE_MODE = "MouseMode";
+    private static final String CONTROL_GAMEPAD = "Gamepad";
+    private static final String CONTROL_KEYS = "Keys";
+    private static final String CONTROL_FULL_KEYBOARD = "FullKeyboard";
+    private static final String CONTROL_PORTRAIT = "Portrait";
+    private static final String CONTROL_PERF_OVERLAY = "PerfOverlay";
+    private static final String CONTROL_PERF_OVERLAY_LITE = "PerfOverlayLite";
+    private static final String CONTROL_ABSOLUTE_MOUSE = "AbsoluteMouse";
+    private static final String CONTROL_LOCAL_CURSOR = "LocalCursor";
+    private static final String CONTROL_ZOOM_MODE = "ZoomMode";
+    private static final String CONTROL_ZOOM = "Zoom";
+    private static final String CONTROL_VIRTUAL_MOUSE = "VirtualMouse";
+    private static final String CONTROL_DS_TOUCHPAD = "DsTouchpad";
+    private static final String CONTROL_GAMEPAD_MOUSE = "GamepadMouse";
+    private static final String CONTROL_MICROPHONE = "Microphone";
+    private static final String CONTROL_FLOATING_BALL = "FloatingBall";
+    private static final String CONTROL_FRAME_GENERATION = "FrameGeneration";
     private static final String EXTRA_BLACKOUT_VIDEO = "BlackoutVideoMode";
     // The peek normally ends shortly after its first frame; this covers a frame that never comes.
     private static final long PEEK_TIMEOUT_MS = 10_000L;
@@ -282,6 +297,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private BlackoutModeController blackoutModeController;
     private View backgroundTouchView;
     private boolean floatingViewWasVisibleForBlackout;
+    private boolean gamepadHiddenForPip;
+    private boolean keysHiddenForPip;
     // EXTENSION DEVELOPMENT [EXT-BLACKOUT-MODE] [MODIFIED] END
 
     public PreferenceConfiguration prefConfig;
@@ -622,10 +639,16 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // Read the stream preferences
         prefConfig = PreferenceConfiguration.readPreferences(this);
         prefConfig.applyGamepadPreview();
-        prefConfig.onscreenController = getIntent().getBooleanExtra(
-                EXTRA_SHOW_GAMEPAD, prefConfig.onscreenController);
-        prefConfig.enableKeyboard = getIntent().getBooleanExtra(
-                EXTRA_SHOW_KEYS, prefConfig.enableKeyboard);
+        Bundle controls = getSessionControls();
+        prefConfig.onscreenController = controls.getBoolean(CONTROL_GAMEPAD, prefConfig.onscreenController);
+        prefConfig.enableKeyboard = controls.getBoolean(CONTROL_KEYS, prefConfig.enableKeyboard);
+        prefConfig.enablePerfOverlay = controls.getBoolean(CONTROL_PERF_OVERLAY, prefConfig.enablePerfOverlay);
+        prefConfig.enablePerfOverlayLite = controls.getBoolean(
+                CONTROL_PERF_OVERLAY_LITE, prefConfig.enablePerfOverlayLite);
+        prefConfig.absoluteMouseMode = controls.getBoolean(CONTROL_ABSOLUTE_MOUSE, prefConfig.absoluteMouseMode);
+        prefConfig.vulkanFrameGenMode = controls.getString(
+                CONTROL_FRAME_GENERATION, prefConfig.vulkanFrameGenMode);
+        isPortrait = controls.getBoolean(CONTROL_PORTRAIT);
         appName = getIntent().getStringExtra(EXTRA_APP_NAME);
         pcName = getIntent().getStringExtra(EXTRA_PC_NAME);
         hostPlatform = HostPlatform.fromWireValue(getIntent().getStringExtra(EXTRA_HOST_PLATFORM));
@@ -1218,7 +1241,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 //        }
         //鼠标触控模式
         String mouseModel=PreferenceManager.getDefaultSharedPreferences(this).getString("mouse_model_list_axi", "0");
-        switchMouseModel(getIntent().getIntExtra(EXTRA_MOUSE_MODE, Integer.parseInt(mouseModel)));
+        switchMouseModel(controls.getInt(CONTROL_MOUSE_MODE, Integer.parseInt(mouseModel)));
 
         if (prefConfig.onscreenController) {
             // create virtual onscreen controller
@@ -1230,6 +1253,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             initKeyboardController();
         }
 
+        if (controls.getBoolean(CONTROL_FULL_KEYBOARD)) {
+            showHidekeyBoardLayoutController();
+        }
+
         if (prefConfig.usbDriver || prefConfig.usbIpMode) {
             // Start the USB driver
             bindService(new Intent(this, UsbDriverService.class),
@@ -1237,7 +1264,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
 
         //悬浮球
-        if(prefConfig.enableAXFloating){
+        if(controls.getBoolean(CONTROL_FLOATING_BALL, prefConfig.enableAXFloating)){
             initFloatingView();
         }
 
@@ -1266,7 +1293,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         addPerformanceOverlayLiteLeftIcon();
 
         //光标是否显示
-        if(!cursorVisible&&prefConfig.enableMouseLocalCursor){
+        if(!cursorVisible&&controls.getBoolean(CONTROL_LOCAL_CURSOR, prefConfig.enableMouseLocalCursor)){
             switchMouseLocalCursor();
         }
 //        cursorVisible=prefConfig.enableMouseLocalCursor;
@@ -1314,6 +1341,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     //显示隐藏虚拟特殊按键
     public void showHideKeyboardController(){
+        keysHiddenForPip = false;
         if(keyBoardController==null){
             initKeyboardController();
             prefConfig.enableKeyboard=true;
@@ -1339,6 +1367,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (usbIpHandoffActive) {
             return;
         }
+        gamepadHiddenForPip = false;
         if(virtualController==null){
             initVirtualController();
             prefConfig.onscreenController=true;
@@ -1565,7 +1594,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             return;
         }
 
-        boolean show = dsTouchpadVisible && isDsTouchpadSupported() && !isHidingOverlays;
+        // Under the black layer the panel would be an invisible area that swallows touches.
+        boolean show = dsTouchpadVisible && isDsTouchpadSupported() && !isHidingOverlays
+                && !isControlVideo();
         dsTouchpadPanel.setVisibility(show ? View.VISIBLE : View.GONE);
         if (show) {
             dsTouchpadPanel.post(() -> {
@@ -1821,11 +1852,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
                 if (virtualController != null) {
                     virtualController.hide();
+                    gamepadHiddenForPip |= prefConfig.onscreenController;
                     prefConfig.onscreenController=false;
                 }
 
                 if (keyBoardController != null) {
                     keyBoardController.hide();
+                    keysHiddenForPip |= prefConfig.enableKeyboard;
                     prefConfig.enableKeyboard=false;
                 }
 
@@ -2598,6 +2631,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
         if (restartingForBackgroundReconnect || isChangingConfigurations()) {
             logSessionInfo("LIFECYCLE", "串流页面为后台回连而重建");
+            return;
+        }
+
+        if (postponeReconnectUntilResumed()) {
             return;
         }
 
@@ -4731,6 +4768,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
+                if (restartingForBackgroundReconnect) {
+                    // Abandoned in the meantime because the app was left.
+                    return;
+                }
                 connected = true;
                 connecting = false;
                 if (usbDriverBinder != null) {
@@ -4766,6 +4807,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                         showBlackoutUnavailable();
                     }
                 }
+                restoreSessionControls();
                 if (isControlVideo() && !isDestroyed()) {
                     enterBlackoutMode();
                 } else if (videoMode == BlackoutVideoMode.PEEK && !peekVisible) {
@@ -5032,6 +5074,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             decoderRenderer.setRenderTarget(initialRenderTarget);
             audioRenderer = new AndroidAudioRenderer(Game.this, controllerHandler, prefConfig);
             streamLoadingController.showPreparing(null);
+            connecting = true;
             conn.start(audioRenderer,
                     decoderRenderer, Game.this);
         }
@@ -5117,6 +5160,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 suspendStreamForBackground(true);
                 return;
             }
+
+            postponeReconnectUntilResumed();
 
             // Let the decoder know immediately that the surface is gone
             decoderRenderer.prepareForStop();
@@ -5941,10 +5986,73 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 prefConfig.sunshineGamepad ? BlackoutVideoMode.CONTROL : BlackoutVideoMode.FULL);
     }
 
+    private Bundle getSessionControls() {
+        Bundle controls = getIntent().getBundleExtra(EXTRA_SESSION_CONTROLS);
+        return controls != null ? controls : new Bundle();
+    }
+
+    /** Keeps what was changed in the game menu for this stream only, and unsaved key layouts. */
     private void saveSessionControls() {
-        getIntent().putExtra(EXTRA_MOUSE_MODE, currentMouseMode);
-        getIntent().putExtra(EXTRA_SHOW_GAMEPAD, prefConfig.onscreenController);
-        getIntent().putExtra(EXTRA_SHOW_KEYS, prefConfig.enableKeyboard);
+        if (isDestroyed()) {
+            return;
+        }
+        boolean layoutSaved = virtualController != null && virtualController.saveUnsavedLayout();
+        layoutSaved |= keyBoardController != null && keyBoardController.saveUnsavedLayout();
+        if (layoutSaved) {
+            Toast.makeText(this, "按键布局已自动保存", Toast.LENGTH_SHORT).show();
+        }
+
+        Bundle controls = new Bundle();
+        controls.putInt(CONTROL_MOUSE_MODE, currentMouseMode);
+        // Picture-in-picture turns these two off without turning them on again.
+        controls.putBoolean(CONTROL_GAMEPAD, prefConfig.onscreenController || gamepadHiddenForPip);
+        controls.putBoolean(CONTROL_KEYS, prefConfig.enableKeyboard || keysHiddenForPip);
+        controls.putBoolean(CONTROL_FULL_KEYBOARD,
+                keyBoardLayoutController != null && keyBoardLayoutController.isVisible());
+        controls.putBoolean(CONTROL_PORTRAIT, isPortrait);
+        controls.putBoolean(CONTROL_PERF_OVERLAY, prefConfig.enablePerfOverlay);
+        controls.putBoolean(CONTROL_PERF_OVERLAY_LITE, prefConfig.enablePerfOverlayLite);
+        controls.putBoolean(CONTROL_ABSOLUTE_MOUSE, prefConfig.absoluteMouseMode);
+        controls.putBoolean(CONTROL_LOCAL_CURSOR, cursorVisible);
+        controls.putBoolean(CONTROL_ZOOM_MODE, getScreenMoveZoom());
+        controls.putFloatArray(CONTROL_ZOOM, videoZoomController.getUserTransform());
+        controls.putBoolean(CONTROL_VIRTUAL_MOUSE, isVirtualMouseEnabled());
+        controls.putBoolean(CONTROL_DS_TOUCHPAD, dsTouchpadVisible);
+        controls.putBoolean(CONTROL_GAMEPAD_MOUSE,
+                controllerHandler != null && controllerHandler.isMouseEmulationActive());
+        controls.putBoolean(CONTROL_MICROPHONE, micStatus == 1 || restartMicAfterBackground);
+        controls.putBoolean(CONTROL_FLOATING_BALL, floatingViewWasVisibleForBlackout
+                || floatingView != null && floatingView.getVisibility() == View.VISIBLE);
+        controls.putString(CONTROL_FRAME_GENERATION, prefConfig.vulkanFrameGenMode);
+        getIntent().putExtra(EXTRA_SESSION_CONTROLS, controls);
+    }
+
+    /** Restores the saved controls that need a connection or a finished layout. */
+    private void restoreSessionControls() {
+        Bundle controls = getSessionControls();
+        if (isDestroyed() || controls.isEmpty()) {
+            return;
+        }
+        videoZoomGestureOverlay.setModeEnabled(controls.getBoolean(CONTROL_ZOOM_MODE), false);
+        videoZoomController.restoreUserTransform(controls.getFloatArray(CONTROL_ZOOM));
+        setVideoZoomInputSuppressed(false);
+        if (controls.getBoolean(CONTROL_VIRTUAL_MOUSE) && !isVirtualMouseEnabled()) {
+            virtualMouseOverlay.toggleEnabledForCurrentStream();
+        }
+        if (controls.getBoolean(CONTROL_DS_TOUCHPAD) && isDsTouchpadSupported()
+                && controllerHandler.prepareVirtualDsTouchpad()) {
+            dsTouchpadSessionPrepared = true;
+            dsTouchpadVisible = true;
+            updateDsTouchpadVisibility();
+        }
+        if (controls.getBoolean(CONTROL_GAMEPAD_MOUSE)) {
+            controllerHandler.setMouseEmulationActive(true);
+        }
+        if (controls.getBoolean(CONTROL_MICROPHONE)) {
+            restartMicAfterBackground = true;
+            restartMicAfterBackgroundIfNeeded();
+        }
+        setVirtualMouseInputSuppressed(false);
     }
 
     private boolean isControlVideo() {
@@ -5990,6 +6098,31 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     private static String getVideoModeMessage(BlackoutVideoMode mode) {
         return mode == BlackoutVideoMode.CONTROL ? "正在切换到黑屏操控…" : "正在切换到正常画质…";
+    }
+
+    /**
+     * Leaving the app while reconnecting must not end the stream. The surface is gone, so the
+     * attempt is abandoned and started again once the page is visible.
+     *
+     * @return true if the page has to be kept for that
+     */
+    private boolean postponeReconnectUntilResumed() {
+        if (backgroundReconnectAttempt <= 0 || connected || displayedFailureDialog || activityResumed
+                || tailcatSession || isFinishing() || isQuitSteamingFlag) {
+            return false;
+        }
+        if (!pendingBackgroundReconnect && !restartingForBackgroundReconnect) {
+            logSessionInfo("CONNECT", "重连途中离开，回到前台后继续");
+            restartingForBackgroundReconnect = true;
+            // Keeps a returning surface from starting the connection of the page being replaced.
+            attemptedConnection = true;
+            decoderRenderer.prepareForStop();
+            stopConnection(() -> {
+                videoRestartReady = true;
+                recreateForVideoMode();
+            });
+        }
+        return true;
     }
 
     // Leaving the app while the old connection closes postpones this until it is visible again.
@@ -6520,6 +6653,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         backgroundReconnectEligibleUntilElapsedMs = 0L;
         displayedFailureDialog = false;
         logSessionWarn("CONNECT", "后台期间连接中断，等待回到前台自动恢复, code=" + errorCode);
+        if (connected) {
+            saveSessionControls();
+        }
         LimeLog.warning("Background stream interrupted; reconnect will start when Game resumes. code="
                 + errorCode);
 
@@ -6580,7 +6716,6 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         pendingBackgroundReconnect = false;
         restartingForBackgroundReconnect = true;
         getIntent().putExtra(EXTRA_BACKGROUND_RECONNECT_ATTEMPT, nextAttempt);
-        getIntent().putExtra(EXTRA_MOUSE_MODE, currentMouseMode);
         streamLoadingController.showPreparing(getString(
                 R.string.stream_background_reconnecting,
                 nextAttempt,
@@ -7863,6 +7998,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         decoderRenderer.setRenderTarget(fsrInputSurface);
         audioRenderer = new AndroidAudioRenderer(Game.this, controllerHandler, prefConfig);
         streamLoadingController.showPreparing(null);
+        connecting = true;
         conn.start(audioRenderer,
                 decoderRenderer, Game.this);
     }

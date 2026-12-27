@@ -94,6 +94,18 @@ public final class VideoZoomController {
         applyTransform();
     }
 
+    /** @return the user's scale and pan, for {@link #restoreUserTransform} */
+    public float[] getUserTransform() {
+        return new float[] {scale, panX, panY};
+    }
+
+    public void restoreUserTransform(float[] transform) {
+        scale = clamp(transform[0], MIN_SCALE, MAX_SCALE);
+        panX = transform[1];
+        panY = transform[2];
+        refreshAfterHostSizeChanged();
+    }
+
     public void setExternalOffset(float offsetX, float offsetY) {
         if (Math.abs(externalOffsetX - offsetX) < 0.5f
                 && Math.abs(externalOffsetY - offsetY) < 0.5f) {
